@@ -173,12 +173,14 @@ class SimulationEngine:
         if self.fully_connected:
             return [other for other in self.drones if other is not drone]
 
-        drone_position = Controller._estimated_position(drone)
+        drone_position = np.asarray(drone.position, dtype=float)
         return [
             other
             for other in self.drones
             if other is not drone
-            and float(np.linalg.norm(drone_position - Controller._estimated_position(other)))
+            and float(
+                np.linalg.norm(drone_position - np.asarray(other.position, dtype=float))
+            )
             <= self.communication_radius
         ]
 
@@ -351,8 +353,8 @@ class SimulationEngine:
                     in_range = getattr(self, "fully_connected", False) or (
                         float(
                             np.linalg.norm(
-                                sensed_positions[drone_i.drone_id]
-                                - sensed_positions[drone_j.drone_id]
+                                np.asarray(drone_i.position, dtype=float)
+                                - np.asarray(drone_j.position, dtype=float)
                             )
                         )
                         <= self.communication_radius
