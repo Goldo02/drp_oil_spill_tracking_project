@@ -77,10 +77,16 @@ class SimulationMap:
     ):
         self.xlim = tuple(xlim)
         self.ylim = tuple(ylim)
-        self.grid_size = int(grid_size)
+        if np.isscalar(grid_size):
+            self.grid_shape = (int(grid_size), int(grid_size))
+        else:
+            if len(grid_size) != 2:
+                raise ValueError("grid_size must be an integer or an (Nx, Ny) pair")
+            self.grid_shape = tuple(int(size) for size in grid_size)
+        self.grid_size = self.grid_shape[0] if self.grid_shape[0] == self.grid_shape[1] else self.grid_shape
 
-        if self.grid_size < 2:
-            raise ValueError("grid_size must be at least 2")
+        if any(size < 2 for size in self.grid_shape):
+            raise ValueError("each grid dimension must be at least 2")
 
         if self.xlim[0] >= self.xlim[1]:
             raise ValueError("xlim must satisfy x_min < x_max")
@@ -88,23 +94,19 @@ class SimulationMap:
         if self.ylim[0] >= self.ylim[1]:
             raise ValueError("ylim must satisfy y_min < y_max")
 
-        self.x_coords = np.linspace(self.xlim[0], self.xlim[1], self.grid_size)
-        self.y_coords = np.linspace(self.ylim[0], self.ylim[1], self.grid_size)
+        self._dx = (self.xlim[1] - self.xlim[0]) / self.grid_shape[0]
+        self._dy = (self.ylim[1] - self.ylim[0]) / self.grid_shape[1]
+        self.x_coords = self.xlim[0] + (np.arange(self.grid_shape[0]) + 0.5) * self._dx
+        self.y_coords = self.ylim[0] + (np.arange(self.grid_shape[1]) + 0.5) * self._dy
         self.X, self.Y = np.meshgrid(self.x_coords, self.y_coords, indexing="ij")
 
     @property
     def dx(self):
-        if len(self.x_coords) < 2:
-            return 0.0
-
-        return float(self.x_coords[1] - self.x_coords[0])
+        return float(self._dx)
 
     @property
     def dy(self):
-        if len(self.y_coords) < 2:
-            return 0.0
-
-        return float(self.y_coords[1] - self.y_coords[0])
+        return float(self._dy)
 
     @property
     def shape(self):
