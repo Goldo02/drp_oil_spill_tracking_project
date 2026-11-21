@@ -99,16 +99,9 @@ class DroneController:
                     norm = float(np.linalg.norm(action))
                     return action / norm if norm > 1e-12 else tangent
 
-        # No edge has been detected yet: continue along the initialized
-        # heading, which is preserved separately from the current command.
-        initial = np.asarray(
-            getattr(self.drone, "initial_direction", self.drone.pos_vec),
-            dtype=float,
-        )
-        if initial.shape == (2,) and np.all(np.isfinite(initial)):
-            norm = float(np.linalg.norm(initial))
-            if norm > 1e-12:
-                return initial / norm
+        # No edge is mapped yet: keep the current heading. The simulation
+        # engine reverses pos_vec at the map limits, so using the immutable
+        # initial direction here would immediately undo that bounce.
         return self._safe_pos_vec()
 
     def _safe_pos_vec(self):

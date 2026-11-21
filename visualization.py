@@ -4,6 +4,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from pathlib import Path
 from matplotlib.patches import Circle, Rectangle, FancyArrowPatch
+from matplotlib.gridspec import GridSpec, GridSpecFromSubplotSpec
 import math
 from simulation_engine import SimulationEngine
 
@@ -109,10 +110,13 @@ class Visualizer:
         self.fig.canvas.flush_events()
 
     def _create_drone_figure(self):
-        """Create figure 2 with one phase and local-map panel per drone."""
-        self.drone_fig = plt.figure(num=2, figsize=(12, 8), dpi=80)
+        """Create figure 2 with one phase, local-map, and status row per drone."""
+        self.drone_fig = plt.figure(num=2, figsize=(14, 9), dpi=80)
         self.drone_fig.clear()
         self.drone_map_axes = []
+        self.drone_status_axes = []
+        self.drone_border_indicators = []
+        self.drone_border_labels = []
         if not self.drones:
             ax = self.drone_fig.add_subplot(1, 1, 1)
             ax.axis("off")
@@ -122,8 +126,26 @@ class Visualizer:
             cols = int(math.ceil(math.sqrt(len(self.drones))))
             rows = int(math.ceil(len(self.drones) / cols))
             self.drone_map_images = []
+
+            outer = GridSpec(
+                1, 2, figure=self.drone_fig,
+                width_ratios=[18, 1],
+                left=0.05, right=0.97, bottom=0.06, top=0.91,
+                wspace=0.08,
+            )
+            inner = GridSpecFromSubplotSpec(
+                rows * 2, cols,
+                subplot_spec=outer[0, 0],
+                height_ratios=[10, 1] * rows,
+                hspace=0.42,
+                wspace=0.22,
+            )
+
             for index, drone in enumerate(self.drones):
-                ax = self.drone_fig.add_subplot(rows, cols, index + 1)
+                row = (index // cols) * 2
+                col = index % cols
+
+                ax = self.drone_fig.add_subplot(inner[row, col])
                 image = ax.imshow(
                     np.asarray(drone.grid_map).T,
                     extent=(*drone.sim_map.xlim, *drone.sim_map.ylim),
@@ -133,14 +155,42 @@ class Visualizer:
                 ax.set_aspect("equal", adjustable="box")
                 ax.set_xlabel("x")
                 ax.set_ylabel("y")
-                ax.set_title(self._drone_panel_title(drone))
+                ax.set_title(self._drone_panel_title(drone), pad=8)
+
+                status_ax = self.drone_fig.add_subplot(inner[row + 1, col])
+                status_ax.set_xlim(0, 1)
+                status_ax.set_ylim(0, 1)
+                status_ax.axis("off")
+
+                indicator = Rectangle(
+                    (0.34, 0.18), 0.08, 0.64,
+                    transform=status_ax.transAxes,
+                    facecolor="red",
+                    edgecolor="darkred",
+                    linewidth=1.0,
+                    clip_on=False,
+                )
+                status_ax.add_patch(indicator)
+                status_label = status_ax.text(
+                    0.46, 0.50, "Border open",
+                    transform=status_ax.transAxes,
+                    ha="left", va="center",
+                    fontsize=9,
+                    clip_on=False,
+                )
+
                 self.drone_map_axes.append(ax)
+                self.drone_status_axes.append(status_ax)
+                self.drone_border_indicators.append(indicator)
+                self.drone_border_labels.append(status_label)
                 self.drone_map_images.append(image)
+
+            cax = self.drone_fig.add_subplot(outer[0, 1])
             self.drone_fig.colorbar(
-                self.drone_map_images[0], ax=self.drone_map_axes,
-                fraction=0.025, pad=0.02, label="Mapped concentration",
+                self.drone_map_images[0], cax=cax,
+                label="Mapped concentration",
             )
-        self.drone_fig.suptitle("Drone status and local maps")
+        self.drone_fig.suptitle("Drone status and local maps", y=0.98)
         self.drone_fig.tight_layout()
 
     @staticmethod
@@ -149,13 +199,21 @@ class Visualizer:
         return f"D{drone.drone_id} — {phase}"
 
     def _update_drone_figure(self):
-        for drone, ax, image in zip(
-            self.drones, self.drone_map_axes, self.drone_map_images
+        for drone, ax, image, indicator, status_label in zip(
+            self.drones,
+            self.drone_map_axes,
+            self.drone_map_images,
+            self.drone_border_indicators,
+            self.drone_border_labels,
         ):
             image.set_data(np.asarray(drone.grid_map).T)
             ax.set_title(self._drone_panel_title(drone))
-        self.drone_fig.canvas.draw_idle()
-        self.drone_fig.canvas.flush_events()
+
+            border_mask = drone.get_border_mask()
+            border_closed = drone.is_border_close(border_mask)
+            indicator.set_facecolor("green" if border_closed else "red")
+            indicator.set_edgecolor("darkgreen" if border_closed else "darkred")
+            status_label.set_text("Border closed" if border_closed else "Border open")
 
     def _update_contours(self, field):
         if self.contours is not None:
@@ -212,10 +270,17 @@ class Visualizer:
             comm_circle.center = drone.real_pos
 
         for drone, border_scatter in zip(self.drones, self.border_scatters):
-            border_points = drone.get_border_points()
-            if len(border_points) == 0:
+            border_mask = drone.get_border_mask()
+            border_indices = np.argwhere(border_mask)
+            if len(border_indices) == 0:
                 border_scatter.set_offsets(np.empty((0, 2), dtype=float))
                 continue
+
+            border_points = np.empty((len(border_indices), 2), dtype=float)
+            for index, (i, j) in enumerate(border_indices):
+                border_points[index] = SimulationEngine.discrete_to_continuous(
+                    drone.sim_map, int(i), int(j)
+                )
 
             drone_position = np.asarray(drone.real_pos, dtype=float)
             distances = np.linalg.norm(border_points - drone_position, axis=1)

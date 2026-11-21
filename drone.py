@@ -36,11 +36,11 @@ class Drone:
         self.real_pos = real_pos
         self.estimated_pos = (0.0, 0.0)
         initial_direction = np.asarray(pos_vec, dtype=float)
-        if initial_direction.shape != (2,) or not np.all(np.isfinite(initial_direction)):
-            raise ValueError("pos_vec must contain two finite values")
         initial_norm = float(np.linalg.norm(initial_direction))
+
         if initial_norm > 1e-12:
             initial_direction = initial_direction / initial_norm
+            
         self.initial_direction = initial_direction.copy()
         self.pos_vec = initial_direction.copy()
         self.phase = DronePhase(phase)
@@ -181,13 +181,8 @@ class Drone:
 
         return self.refresh_grid_map()
 
-    def get_border_points(self):
-        """Return the continuous coordinates of the oil-border grid cells.
-
-        The local grid is thresholded at ``> 0.6`` and eroded with a 5-cell
-        cross-shaped structuring element. XORing the eroded and original masks
-        leaves only border cells.
-        """
+    def get_border_mask(self):
+        """Return a boolean mask containing the oil-border grid cells."""
         grid_map = np.asarray(self.grid_map, dtype=float)
         if grid_map.shape != (200, 200):
             raise ValueError("grid_map must have shape (200, 200)")
@@ -200,31 +195,49 @@ class Drone:
             dtype=bool,
         )
 
-        if binary_erosion is not None:
-            eroded_map = binary_erosion(
-                binary_map,
-                structure=cross,
-                border_value=0,
-            )
+        eroded_map = binary_erosion(
+            binary_map,
+            structure=cross,
+            border_value=0,
+        )
+        return np.logical_xor(binary_map, eroded_map)
+
+    def is_border_close(self, border_mask=None):
+        """Return whether the border encloses at least 50 untouched cells.
+
+        A DFS starts at the top-left grid cell and traverses cells that are
+        outside the border. 4-neighbour connectivity is used. If at least 50
+        passable cells remain outside the visited component, the border is
+        considered closed.
+        """
+        if border_mask is None:
+            border_mask = self.get_border_mask()
         else:
-            padded = np.pad(binary_map, 1, mode="constant", constant_values=False)
-            eroded_map = (
-                padded[1:-1, 1:-1]
-                & padded[:-2, 1:-1]
-                & padded[2:, 1:-1]
-                & padded[1:-1, :-2]
-                & padded[1:-1, 2:,]
-            )
+            border_mask = np.asarray(border_mask, dtype=bool)
 
-        border_mask = np.logical_xor(binary_map, eroded_map)
-        border_indices = np.argwhere(border_mask)
+        if border_mask.shape != (200, 200):
+            raise ValueError("border_mask must have shape (200, 200)")
 
-        if border_indices.size == 0:
-            return np.empty((0, 2), dtype=float)
+        visited = np.zeros_like(border_mask, dtype=bool)
+        stack = [(0, 0)]
 
-        points = np.empty((len(border_indices), 2), dtype=float)
-        for index, (i, j) in enumerate(border_indices):
-            points[index] = SimulationEngine.discrete_to_continuous(
-                self.sim_map, int(i), int(j)
-            )
-        return points
+        while stack:
+            i, j = stack.pop()
+            if (
+                i < 0
+                or i >= border_mask.shape[0]
+                or j < 0
+                or j >= border_mask.shape[1]
+                or visited[i, j]
+                or border_mask[i, j]
+            ):
+                continue
+
+            visited[i, j] = True
+            stack.append((i - 1, j))
+            stack.append((i + 1, j))
+            stack.append((i, j - 1))
+            stack.append((i, j + 1))
+
+        unvisited_count = int(np.count_nonzero(~border_mask & ~visited))
+        return unvisited_count >= 50
