@@ -2,7 +2,7 @@ import operator
 from enum import Enum
 
 import numpy as np
-from scipy.ndimage import binary_erosion
+from scipy.ndimage import binary_dilation
 
 from environment import SimulationMap
 from sensors import CameraSensor, GPSSensor
@@ -187,20 +187,20 @@ class Drone:
         if grid_map.shape != (200, 200):
             raise ValueError("grid_map must have shape (200, 200)")
 
-        binary_map = grid_map > 0.6
+        # Unknown cells are stored as zero in grid_map, so they must not be
+        # treated as observed water. Otherwise every partial camera crop makes
+        # an artificial closed edge around the oil that happened to be seen.
+        observed = self._map_count > 1e-12
+        oil = observed & (grid_map > 0.6)
+        observed_water = observed & ~oil
         cross = np.array(
             [[False, True, False],
              [True, True, True],
              [False, True, False]],
             dtype=bool,
         )
-
-        eroded_map = binary_erosion(
-            binary_map,
-            structure=cross,
-            border_value=0,
-        )
-        return np.logical_xor(binary_map, eroded_map)
+        water_neighbors = binary_dilation(observed_water, structure=cross)
+        return oil & water_neighbors
 
     def get_border_dfs_debug(self, border_mask=None):
         """Return masks used to decide whether the oil border encloses cells.
@@ -242,8 +242,11 @@ class Drone:
             stack.append((i, j + 1))
 
         counted = interior & ~border_mask & ~visited
+        observed = self._map_count > 1e-12
+        oil = observed & (np.asarray(self.grid_map, dtype=float) > 0.6)
         return {
-            "oil": np.asarray(self.grid_map, dtype=float) > 0.6,
+            "oil": oil,
+            "observed": observed,
             "border": border_mask,
             "visited": visited,
             "interior": interior,

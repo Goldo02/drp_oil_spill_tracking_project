@@ -188,6 +188,14 @@ def run(args):
         drone_frames, debug_path, fps=args.gif_fps
     )
     print(f"Saved drone debugging GIF to {debug_gif_path}")
+    # Figure 3 GIF recording is temporarily disabled.
+    # dfs_debug_path = Path(args.gif_output).with_name(
+    #     f"{Path(args.gif_output).stem}_figure3_debug{Path(args.gif_output).suffix}"
+    # )
+    # dfs_debug_gif_path = Visualizer.save_gif(
+    #     dfs_frames, dfs_debug_path, fps=args.gif_fps
+    # )
+    # print(f"Saved Figure 3 debugging GIF to {dfs_debug_gif_path}")
     visualizer.close(interactive=not args.headless)
 
 

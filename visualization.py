@@ -103,11 +103,12 @@ class Visualizer:
         self._update_drones()
         self.fig.tight_layout()
         self._create_drone_figure()
-        self._create_dfs_figure()
+        # Figure 3 diagnostics are temporarily disabled.
+        # self._create_dfs_figure()
         if self.interactive:
             self.fig.show()
             self.drone_fig.show()
-            self.dfs_fig.show()
+            # self.dfs_fig.show()
         self.fig.canvas.draw_idle()
         self.fig.canvas.flush_events()
 
@@ -233,15 +234,16 @@ class Visualizer:
                 self.dfs_oil_images.append(oil_image)
                 self.dfs_result_images.append(dfs_image)
         self.dfs_fig.suptitle(
-            "Figure 3 — left: green = grid_map > 0.6, red = get_border_mask(); "
+            "Figure 3 — left: dark = unknown, gray = observed water, green = oil, red = border; "
             "right: blue = DFS reachable, yellow = counted enclosed", y=0.98
         )
         self.dfs_fig.tight_layout()
 
     @staticmethod
     def _dfs_oil_border_rgb(debug):
-        """Show the thresholded oil mask with detected border overlaid."""
+        """Show observed water, oil, unknown cells, and detected border."""
         rgb = np.zeros((*debug["border"].shape, 3), dtype=float)
+        rgb[debug["observed"] & ~debug["oil"]] = (0.22, 0.25, 0.29)
         rgb[debug["oil"]] = (0.12, 0.65, 0.20)
         rgb[debug["border"]] = (1.0, 0.12, 0.12)
         return rgb
@@ -277,16 +279,17 @@ class Visualizer:
             indicator.set_edgecolor("darkgreen" if border_closed else "darkred")
             status_label.set_text("Border closed" if border_closed else "Border open")
 
-        for drone, axes, oil_image, dfs_image in zip(
-            self.drones, self.dfs_axes, self.dfs_oil_images, self.dfs_result_images
-        ):
-            debug = drone.get_border_dfs_debug()
-            oil_image.set_data(self._dfs_oil_border_rgb(debug).transpose(1, 0, 2))
-            dfs_image.set_data(self._dfs_result_rgb(debug).transpose(1, 0, 2))
-            axes[0].set_title(f"D{drone.drone_id}: oil mask + border")
-            axes[1].set_title(
-                f"D{drone.drone_id}: enclosed internal cells = {debug['count']}"
-            )
+        # Figure 3 diagnostics are temporarily disabled.
+        # for drone, axes, oil_image, dfs_image in zip(
+        #     self.drones, self.dfs_axes, self.dfs_oil_images, self.dfs_result_images
+        # ):
+        #     debug = drone.get_border_dfs_debug()
+        #     oil_image.set_data(self._dfs_oil_border_rgb(debug).transpose(1, 0, 2))
+        #     dfs_image.set_data(self._dfs_result_rgb(debug).transpose(1, 0, 2))
+        #     axes[0].set_title(f"D{drone.drone_id}: oil mask + border")
+        #     axes[1].set_title(
+        #         f"D{drone.drone_id}: enclosed internal cells = {debug['count']}"
+        #     )
 
     def _update_contours(self, field):
         if self.contours is not None:
@@ -425,7 +428,7 @@ class Visualizer:
                 self.comm_circles.append(comm_circle)
                 self.border_scatters.append(border_scatter)
             self._create_drone_figure()
-            self._create_dfs_figure()
+            # self._create_dfs_figure()
         self._update_drones()
         self._update_drone_figure()
         self.image.set_data(np.asarray(field).T)
@@ -446,10 +449,11 @@ class Visualizer:
         self.drone_fig.canvas.draw()
         return np.asarray(self.drone_fig.canvas.buffer_rgba())[:, :, :3].copy()
 
-    def capture_dfs_frame(self):
-        """Return the current DFS diagnostic figure as an RGB image."""
-        self.dfs_fig.canvas.draw()
-        return np.asarray(self.dfs_fig.canvas.buffer_rgba())[:, :, :3].copy()
+    # Figure 3 recording is disabled together with its display.
+    # def capture_dfs_frame(self):
+    #     """Return the current DFS diagnostic figure as an RGB image."""
+    #     self.dfs_fig.canvas.draw()
+    #     return np.asarray(self.dfs_fig.canvas.buffer_rgba())[:, :, :3].copy()
 
     @staticmethod
     def save_gif(frames, output_path, fps=10):
