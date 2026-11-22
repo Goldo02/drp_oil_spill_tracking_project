@@ -202,13 +202,11 @@ class Drone:
         )
         return np.logical_xor(binary_map, eroded_map)
 
-    def is_border_close(self, border_mask=None):
-        """Return whether the border encloses at least 50 untouched cells.
+    def get_border_dfs_debug(self, border_mask=None):
+        """Return masks used to decide whether the oil border encloses cells.
 
-        A DFS starts at the top-left grid cell and traverses cells that are
-        outside the border. 4-neighbour connectivity is used. If at least 50
-        passable cells remain outside the visited component, the border is
-        considered closed.
+        The DFS floods the non-border cells from the grid perimeter. Only
+        non-border cells strictly inside the grid perimeter are counted.
         """
         if border_mask is None:
             border_mask = self.get_border_mask()
@@ -218,8 +216,12 @@ class Drone:
         if border_mask.shape != (200, 200):
             raise ValueError("border_mask must have shape (200, 200)")
 
+        rows, cols = border_mask.shape
+        interior = np.zeros_like(border_mask, dtype=bool)
+        interior[1:-1, 1:-1] = True
         visited = np.zeros_like(border_mask, dtype=bool)
-        stack = [(0, 0)]
+        stack = [(i, j) for i in (0, rows - 1) for j in range(cols)]
+        stack.extend((i, j) for i in range(rows) for j in (0, cols - 1))
 
         while stack:
             i, j = stack.pop()
@@ -239,5 +241,17 @@ class Drone:
             stack.append((i, j - 1))
             stack.append((i, j + 1))
 
-        unvisited_count = int(np.count_nonzero(~border_mask & ~visited))
-        return unvisited_count >= 50
+        counted = interior & ~border_mask & ~visited
+        return {
+            "oil": np.asarray(self.grid_map, dtype=float) > 0.6,
+            "border": border_mask,
+            "visited": visited,
+            "interior": interior,
+            "counted": counted,
+            "count": int(np.count_nonzero(counted)),
+        }
+
+    def is_border_close(self, border_mask=None):
+        """Return whether at least 50 internal non-border cells are enclosed."""
+        debug = self.get_border_dfs_debug(border_mask)
+        return debug["count"] >= 50

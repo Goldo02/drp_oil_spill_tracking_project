@@ -103,9 +103,11 @@ class Visualizer:
         self._update_drones()
         self.fig.tight_layout()
         self._create_drone_figure()
+        self._create_dfs_figure()
         if self.interactive:
             self.fig.show()
             self.drone_fig.show()
+            self.dfs_fig.show()
         self.fig.canvas.draw_idle()
         self.fig.canvas.flush_events()
 
@@ -193,6 +195,66 @@ class Visualizer:
         self.drone_fig.suptitle("Drone status and local maps", y=0.98)
         self.drone_fig.tight_layout()
 
+    def _create_dfs_figure(self):
+        """Create figure 3 with the masks used by each drone's border DFS."""
+        self.dfs_fig = plt.figure(num=3, figsize=(12, 8), dpi=80)
+        self.dfs_fig.clear()
+        self.dfs_axes = []
+        self.dfs_oil_images = []
+        self.dfs_result_images = []
+        if not self.drones:
+            ax = self.dfs_fig.add_subplot(1, 1, 1)
+            ax.axis("off")
+            ax.text(0.5, 0.5, "No drones", ha="center", va="center")
+        else:
+            cols = 2 * int(math.ceil(math.sqrt(len(self.drones))))
+            rows = int(math.ceil(len(self.drones) / (cols // 2)))
+            for index, drone in enumerate(self.drones):
+                row = index // (cols // 2)
+                col = (index % (cols // 2)) * 2
+                debug = drone.get_border_dfs_debug()
+                oil_ax = self.dfs_fig.add_subplot(rows, cols, row * cols + col + 1)
+                oil_image = oil_ax.imshow(
+                    self._dfs_oil_border_rgb(debug).transpose(1, 0, 2),
+                    origin="lower", interpolation="nearest",
+                )
+                oil_ax.set_title(f"D{drone.drone_id}: oil mask + border")
+                oil_ax.set_xlabel("column index j")
+                oil_ax.set_ylabel("row index i")
+                dfs_ax = self.dfs_fig.add_subplot(rows, cols, row * cols + col + 2)
+                dfs_image = dfs_ax.imshow(
+                    self._dfs_result_rgb(debug).transpose(1, 0, 2),
+                    origin="lower", interpolation="nearest",
+                )
+                dfs_ax.set_title(f"D{drone.drone_id}: DFS result")
+                dfs_ax.set_xlabel("column index j")
+                dfs_ax.set_ylabel("row index i")
+                self.dfs_axes.append((oil_ax, dfs_ax))
+                self.dfs_oil_images.append(oil_image)
+                self.dfs_result_images.append(dfs_image)
+        self.dfs_fig.suptitle(
+            "Figure 3 — left: green = grid_map > 0.6, red = get_border_mask(); "
+            "right: blue = DFS reachable, yellow = counted enclosed", y=0.98
+        )
+        self.dfs_fig.tight_layout()
+
+    @staticmethod
+    def _dfs_oil_border_rgb(debug):
+        """Show the thresholded oil mask with detected border overlaid."""
+        rgb = np.zeros((*debug["border"].shape, 3), dtype=float)
+        rgb[debug["oil"]] = (0.12, 0.65, 0.20)
+        rgb[debug["border"]] = (1.0, 0.12, 0.12)
+        return rgb
+
+    @staticmethod
+    def _dfs_result_rgb(debug):
+        """Show reachable and enclosed cells from the border DFS."""
+        rgb = np.zeros((*debug["border"].shape, 3), dtype=float)
+        rgb[debug["border"]] = (1.0, 0.12, 0.12)
+        rgb[debug["visited"] & ~debug["border"]] = (0.12, 0.35, 1.0)
+        rgb[debug["counted"]] = (1.0, 0.82, 0.05)
+        return rgb
+
     @staticmethod
     def _drone_panel_title(drone):
         phase = getattr(drone.phase, "value", drone.phase)
@@ -214,6 +276,17 @@ class Visualizer:
             indicator.set_facecolor("green" if border_closed else "red")
             indicator.set_edgecolor("darkgreen" if border_closed else "darkred")
             status_label.set_text("Border closed" if border_closed else "Border open")
+
+        for drone, axes, oil_image, dfs_image in zip(
+            self.drones, self.dfs_axes, self.dfs_oil_images, self.dfs_result_images
+        ):
+            debug = drone.get_border_dfs_debug()
+            oil_image.set_data(self._dfs_oil_border_rgb(debug).transpose(1, 0, 2))
+            dfs_image.set_data(self._dfs_result_rgb(debug).transpose(1, 0, 2))
+            axes[0].set_title(f"D{drone.drone_id}: oil mask + border")
+            axes[1].set_title(
+                f"D{drone.drone_id}: enclosed internal cells = {debug['count']}"
+            )
 
     def _update_contours(self, field):
         if self.contours is not None:
@@ -352,6 +425,7 @@ class Visualizer:
                 self.comm_circles.append(comm_circle)
                 self.border_scatters.append(border_scatter)
             self._create_drone_figure()
+            self._create_dfs_figure()
         self._update_drones()
         self._update_drone_figure()
         self.image.set_data(np.asarray(field).T)
@@ -371,6 +445,11 @@ class Visualizer:
         """Return the current rendered debugging figure as an RGB image."""
         self.drone_fig.canvas.draw()
         return np.asarray(self.drone_fig.canvas.buffer_rgba())[:, :, :3].copy()
+
+    def capture_dfs_frame(self):
+        """Return the current DFS diagnostic figure as an RGB image."""
+        self.dfs_fig.canvas.draw()
+        return np.asarray(self.dfs_fig.canvas.buffer_rgba())[:, :, :3].copy()
 
     @staticmethod
     def save_gif(frames, output_path, fps=10):
