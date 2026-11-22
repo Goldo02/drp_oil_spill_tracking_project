@@ -98,7 +98,7 @@ class Drone:
         self.grid_map = updated
         return self.grid_map
 
-    def consensus_step_from_neighbors(
+    def uniform_consensus_step_from_neighbors(
         self,
         neighbor_states,
         own_sum=None,
@@ -131,6 +131,54 @@ class Drone:
         denom = num_neighbors + 1
         self._map_sum = acc_sum / denom
         self._map_count = acc_count / denom
+
+        if refresh_map:
+            self.refresh_grid_map(unknown_value=unknown_value)
+
+        return self._map_sum, self._map_count
+
+    def metropolis_consensus_step_from_neighbors(
+        self,
+        neighbor_states,
+        own_degree: int,
+        own_sum=None,
+        own_count=None,
+        refresh_map: bool = False,
+        unknown_value: float = 0.0,
+    ):
+        """Perform one local Metropolis consensus update using own state and neighbor states.
+
+        ``neighbor_states`` is an iterable of ``(map_sum, map_count, neighbor_degree)``
+        tuples from neighboring drones. Passing ``own_sum`` and ``own_count`` allows
+        synchronous rounds using pre-round snapshots.
+        """
+        base_sum = (
+            self._map_sum.copy()
+            if own_sum is None
+            else np.asarray(own_sum, dtype=float).copy()
+        )
+        base_count = (
+            self._map_count.copy()
+            if own_count is None
+            else np.asarray(own_count, dtype=float).copy()
+        )
+        d_i = int(own_degree)
+
+        acc_sum = np.zeros_like(base_sum, dtype=float)
+        acc_count = np.zeros_like(base_count, dtype=float)
+        neighbor_weight_sum = 0.0
+
+        for nb_sum, nb_count, nb_degree in neighbor_states:
+            d_j = int(nb_degree)
+            w_ij = 1.0 / (1.0 + max(d_i, d_j))
+            neighbor_weight_sum += w_ij
+
+            acc_sum = acc_sum + w_ij * np.asarray(nb_sum, dtype=float)
+            acc_count = acc_count + w_ij * np.asarray(nb_count, dtype=float)
+
+        w_ii = 1.0 - neighbor_weight_sum
+        self._map_sum = w_ii * base_sum + acc_sum
+        self._map_count = w_ii * base_count + acc_count
 
         if refresh_map:
             self.refresh_grid_map(unknown_value=unknown_value)

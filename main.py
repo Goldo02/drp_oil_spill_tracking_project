@@ -53,7 +53,12 @@ def build_simulation(args):
             expansion_speed=args.dynamic_expand or 0.0,
         )
 
-    return sim_map, spill, SimulationEngine(sim_map, spill, dt=args.dt)
+    return sim_map, spill, SimulationEngine(
+        sim_map,
+        spill,
+        dt=args.dt,
+        consensus_method=args.consensus_method,
+    )
 
 
 def build_parser():
@@ -108,6 +113,12 @@ def build_parser():
         help="Expansion speed in world units per timestep.",
     )
     parser.add_argument("--dt", type=float, default=1.0)
+    parser.add_argument(
+        "--consensus-method",
+        choices=("uniform", "metropolis"),
+        default="metropolis",
+        help="Consensus weighting method used by each drone (default: metropolis).",
+    )
     parser.add_argument("--delay", type=float, default=0.00, help="Seconds between displayed frames.")
     parser.add_argument("--headless", action="store_true", help="Run without a window and save the final field.")
     parser.add_argument("--output", default="oil_spill_final.png", help="Headless output image path.")

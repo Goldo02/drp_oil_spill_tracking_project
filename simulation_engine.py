@@ -17,6 +17,7 @@ class SimulationEngine:
         num_drones=5,
         comm_radius=5.0,
         consensus_rounds=10,
+        consensus_method="metropolis",
     ):
         self.sim_map = sim_map
         self.oil_spill = oil_spill
@@ -39,6 +40,9 @@ class SimulationEngine:
 
         self.comm_radius = comm_radius
         self.consensus_rounds = consensus_rounds
+        if consensus_method not in ("uniform", "metropolis"):
+            raise ValueError("consensus_method must be 'uniform' or 'metropolis'")
+        self.consensus_method = consensus_method
 
     def initialize_drones(self, num_drones=5):
         """Create drones at random positions with random unit heading vectors."""
@@ -108,7 +112,11 @@ class SimulationEngine:
         comm_radius: float = 4.0,
         num_rounds: int = 10,
         use_estimated_pos: bool = True,
+        consensus_method=None,
     ):
+        consensus_method = self.consensus_method if consensus_method is None else consensus_method
+        if consensus_method not in ("uniform", "metropolis"):
+            raise ValueError("consensus_method must be 'uniform' or 'metropolis'")
         target_drones = self.drones if drones is None else drones
         attr = "estimated_pos" if use_estimated_pos else "real_pos"
         positions = {
@@ -124,22 +132,39 @@ class SimulationEngine:
 
             for d in target_drones:
                 own_sum, own_count = snapshots[d.drone_id]
-                neighbor_states = [
-                    snapshots[other.drone_id]
-                    for other in self.get_neighbors(
+                neighbors = self.get_neighbors(
                         d,
                         target_drones,
                         comm_radius=comm_radius,
                         use_estimated_pos=use_estimated_pos,
                         positions=positions,
                     )
-                ]
-                d.consensus_step_from_neighbors(
-                    neighbor_states=neighbor_states,
-                    own_sum=own_sum,
-                    own_count=own_count,
-                    refresh_map=False,
-                )
+                if consensus_method == "uniform":
+                    neighbor_states = [snapshots[other.drone_id] for other in neighbors]
+                    d.uniform_consensus_step_from_neighbors(
+                        neighbor_states=neighbor_states,
+                        own_sum=own_sum,
+                        own_count=own_count,
+                        refresh_map=False,
+                    )
+                else:
+                    neighbor_states = [
+                        (*snapshots[other.drone_id], len(self.get_neighbors(
+                            other,
+                            target_drones,
+                            comm_radius=comm_radius,
+                            use_estimated_pos=use_estimated_pos,
+                            positions=positions,
+                        )))
+                        for other in neighbors
+                    ]
+                    d.metropolis_consensus_step_from_neighbors(
+                        neighbor_states=neighbor_states,
+                        own_degree=len(neighbors),
+                        own_sum=own_sum,
+                        own_count=own_count,
+                        refresh_map=False,
+                    )
 
         for d in target_drones:
             d.refresh_grid_map()
