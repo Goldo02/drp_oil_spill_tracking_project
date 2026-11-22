@@ -1,4 +1,5 @@
 import numpy as np
+from simulation_engine import SimulationEngine
 
 
 class DroneController:
@@ -14,14 +15,14 @@ class DroneController:
 
         phase = DronePhase(self.drone.phase)
         if phase == DronePhase.MAPPING:
-            return self._mapping_control_law()
+            return self._mapping_control_law_border_frontier_exploration()
         if phase == DronePhase.COVERAGE:
             return self._coverage_control_law()
         if phase == DronePhase.PATROL:
             return self._patrol_control_law()
         raise ValueError(f"Unsupported drone phase: {phase}")
 
-    def _mapping_control_law(self):
+    def _mapping_control_law_move_tangentially(self):
         """Search until oil is mapped, then follow the nearest mapped boundary."""
         pos_est = np.asarray(self.drone.estimated_pos, dtype=float)
         if pos_est.shape != (2,) or not np.all(np.isfinite(pos_est)):
@@ -103,6 +104,67 @@ class DroneController:
         # engine reverses pos_vec at the map limits, so using the immutable
         # initial direction here would immediately undo that bounce.
         return self._safe_pos_vec()
+
+    def _mapping_control_law_border_frontier_exploration(self):
+        """Move from a mapped border endpoint toward an unknown cell."""
+        pos_est = np.asarray(self.drone.estimated_pos, dtype=float)
+        if pos_est.shape != (2,) or not np.all(np.isfinite(pos_est)):
+            return self._safe_pos_vec()
+
+        try:
+            border = np.asarray(self.drone.get_border_mask(), dtype=bool)
+        except (AttributeError, TypeError, ValueError):
+            return self._safe_pos_vec()
+        if border.ndim != 2:
+            return self._safe_pos_vec()
+        if not np.any(border):
+            return self._safe_pos_vec()
+
+        # Count all eight surrounding cells so diagonal segments of the
+        # rasterized border remain connected.
+        padded = np.pad(border, 1, mode="constant", constant_values=False)
+        neighbor_count = np.zeros(border.shape, dtype=np.uint8)
+        for di in range(3):
+            for dj in range(3):
+                if di == 1 and dj == 1:
+                    continue
+                neighbor_count += padded[di:di + border.shape[0], dj:dj + border.shape[1]]
+        candidates = np.argwhere(border & (neighbor_count == 1))
+        if not len(candidates):
+            if self.drone.is_border_close(border):
+                return np.zeros(2, dtype=float)
+            return self._safe_pos_vec()
+
+        observed = np.asarray(self.drone._map_count, dtype=float) > 1e-12
+        map_grid = self.drone.sim_map
+        targets = []
+        for i, j in candidates:
+            # A frontier target is an unknown cell directly adjacent to this
+            # border endpoint, in any of the eight directions.
+            for di in (-1, 0, 1):
+                for dj in (-1, 0, 1):
+                    if di == 0 and dj == 0:
+                        continue
+                    ti, tj = int(i + di), int(j + dj)
+                    if (
+                        0 <= ti < border.shape[0]
+                        and 0 <= tj < border.shape[1]
+                        and not observed[ti, tj]
+                    ):
+                        targets.append(
+                            SimulationEngine.discrete_to_continuous(
+                                map_grid, ti, tj
+                            )
+                        )
+
+        if not targets:
+            if self.drone.is_border_close(border):
+                return np.zeros(2, dtype=float)
+            return self._safe_pos_vec()
+        target_points = np.asarray(targets, dtype=float)
+        distances = np.linalg.norm(target_points - pos_est, axis=1)
+        target = target_points[int(np.argmin(distances))]
+        return target - pos_est
 
     def _safe_pos_vec(self):
         """Return a finite two-dimensional copy of the drone heading."""
