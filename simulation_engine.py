@@ -169,6 +169,7 @@ class SimulationEngine:
         for d in target_drones:
             d.refresh_grid_map()
 
+
     def update_drone_positions(self, control_actions=None, time_step=None):
         """Move drones, clamp boundary overshoots, and reverse their heading."""
         dt = self.dt if time_step is None else float(time_step)
@@ -227,7 +228,11 @@ class SimulationEngine:
         self.oil_spill.update(self.dt)
         self.world_field = self._sample_field()
         self.update_drone_grid_map()
-        self.run_consensus(comm_radius=self.comm_radius, num_rounds=self.consensus_rounds)
+        self.run_consensus(
+            comm_radius=self.comm_radius,
+            num_rounds=self.consensus_rounds,
+            use_estimated_pos=False,
+        )
         self.update_drone_positions()
         self.frame += 1
         self.time += self.dt
