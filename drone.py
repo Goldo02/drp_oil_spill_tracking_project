@@ -4,6 +4,11 @@ from enum import Enum
 import numpy as np
 from scipy.ndimage import binary_dilation
 
+try:
+    import contourpy
+except ImportError:  # pragma: no cover - optional contour extraction dependency
+    contourpy = None
+
 from environment import SimulationMap
 from sensors import CameraSensor, GPSSensor
 from simulation_engine import SimulationEngine
@@ -250,6 +255,53 @@ class Drone:
         water_neighbors = binary_dilation(observed_water, structure=cross)
         return oil & water_neighbors
 
+    def get_ordered_contour(self):
+        """Return the longest ordered contour enclosed by the detected border.
+
+        The returned array has shape ``(N, 2)`` and contains continuous
+        ``(x, y)`` coordinates in simulation-map units. Points are ordered
+        sequentially along the contour. The contour is extracted from the
+        interior enclosed by the detected border, rather than from the thin
+        border mask itself. An empty ``(0, 2)`` array is returned when the
+        border encloses no cells or no contour can be extracted.
+        """
+        if contourpy is None:
+            return np.empty((0, 2), dtype=float)
+
+        debug = self.get_border_dfs_debug()
+        enclosed = np.asarray(debug["counted"], dtype=float)
+        if enclosed.ndim != 2 or not np.any(enclosed):
+            return np.empty((0, 2), dtype=float)
+
+        nx, ny = enclosed.shape
+        x_min, _ = self.sim_map.xlim
+        y_min, _ = self.sim_map.ylim
+        x_coords = x_min + (np.arange(nx) + 0.5) * self.sim_map.dx
+        y_coords = y_min + (np.arange(ny) + 0.5) * self.sim_map.dy
+
+        generator = contourpy.contour_generator(
+            x=x_coords,
+            y=y_coords,
+            z=enclosed.T,
+            name="serial",
+        )
+        lines = generator.lines(0.5)
+        lines = [np.asarray(line, dtype=float) for line in lines if len(line) >= 3]
+        if not lines:
+            return np.empty((0, 2), dtype=float)
+
+        def path_length(line):
+            if len(line) < 2:
+                return 0.0
+            return float(np.sum(np.linalg.norm(np.diff(line, axis=0), axis=1)))
+
+        contour = max(lines, key=path_length)
+        if contour.ndim != 2 or contour.shape[1] != 2:
+            return np.empty((0, 2), dtype=float)
+        if np.linalg.norm(contour[0] - contour[-1]) < 1e-9:
+            contour = contour[:-1]
+        return contour.copy()
+
     def get_border_dfs_debug(self, border_mask=None):
         """Return masks used to decide whether the oil border encloses cells.
 
@@ -306,3 +358,52 @@ class Drone:
         """Return whether at least 50 internal non-border cells are enclosed."""
         debug = self.get_border_dfs_debug(border_mask)
         return debug["count"] >= 50
+
+    def point_to_arc_length(self, p, points, s_nodes):
+        # p: array shape (2,) -> [x, y]
+        # points: array shape (N, 2)
+        # s_nodes: array shape (N,)
+        dists = np.linalg.norm(points - p, axis=1)
+        idx = int(np.argmin(dists))
+        return float(s_nodes[idx]), idx
+
+    def arc_length_to_point(self, s, points, s_nodes, total_length):
+        """Converte una coordinata d'arco scalare s nel punto 2D corrispondente sul bordo chiuso."""
+        pts = np.asarray(points, dtype=float)
+        s_arr = np.asarray(s_nodes, dtype=float)
+        L = float(total_length)
+
+        if pts.ndim != 2 or pts.shape[1] != 2 or len(pts) == 0:
+            raise ValueError("points deve essere un array di forma (N, 2) con N >= 1.")
+        if len(s_arr) != len(pts):
+            raise ValueError("s_nodes deve avere la stessa lunghezza di points.")
+        if L <= 0.0:
+            raise ValueError("total_length deve essere maggiore di 0.")
+
+        n = len(pts)
+        if n == 1:
+            return pts[0].copy()
+
+        # Riporta s nell'intervallo circolare [0, L)
+        s_mod = float(s) % L
+
+        # Costruisce i limiti superiori dei segmenti: [s_0, s_1], ..., [s_{n-1}, L]
+        seg_starts = s_arr
+        seg_ends = np.append(s_arr[1:], L)
+        seg_lengths = seg_ends - seg_starts
+
+        # Trova il segmento in cui cade s_mod
+        idx = int(np.searchsorted(seg_ends, s_mod, side="right"))
+        idx = min(idx, n - 1)
+
+        # Gestisce eventuali segmenti degenere (lunghezza nulla)
+        if seg_lengths[idx] <= 1e-12:
+            return pts[idx].copy()
+
+        alpha = (s_mod - seg_starts[idx]) / seg_lengths[idx]
+        alpha = float(np.clip(alpha, 0.0, 1.0))
+
+        p_start = pts[idx]
+        p_end = pts[(idx + 1) % n]
+        return p_start + alpha * (p_end - p_start)
+    

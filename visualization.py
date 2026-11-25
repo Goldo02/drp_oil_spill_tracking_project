@@ -117,6 +117,8 @@ class Visualizer:
         self.drone_fig = plt.figure(num=2, figsize=(14, 9), dpi=80)
         self.drone_fig.clear()
         self.drone_map_axes = []
+        self.drone_coverage_axes = []
+        self.drone_coverage_markers = []
         self.drone_status_axes = []
         self.drone_border_indicators = []
         self.drone_border_labels = []
@@ -137,15 +139,15 @@ class Visualizer:
                 wspace=0.08,
             )
             inner = GridSpecFromSubplotSpec(
-                rows * 2, cols,
+                rows * 3, cols,
                 subplot_spec=outer[0, 0],
-                height_ratios=[10, 1] * rows,
-                hspace=0.42,
+                height_ratios=[10, 1, 2] * rows,
+                hspace=0.5,
                 wspace=0.22,
             )
 
             for index, drone in enumerate(self.drones):
-                row = (index // cols) * 2
+                row = (index // cols) * 3
                 col = index % cols
 
                 ax = self.drone_fig.add_subplot(inner[row, col])
@@ -182,7 +184,23 @@ class Visualizer:
                     clip_on=False,
                 )
 
+                coverage_ax = self.drone_fig.add_subplot(inner[row + 2, col])
+                coverage_ax.set_visible(
+                    getattr(drone.phase, "value", drone.phase) == "Coverage"
+                )
+                coverage_ax.set_ylim(-0.5, 0.5)
+                coverage_ax.set_yticks([])
+                coverage_ax.set_xlabel("Curvilinear abscissa", fontsize=8)
+                coverage_ax.set_title("Coverage position", fontsize=9, pad=2)
+                coverage_ax.grid(axis="x", alpha=0.3)
+                coverage_marker, = coverage_ax.plot(
+                    [], [], marker="x", linestyle="None", color="red",
+                    markersize=8, markeredgewidth=2,
+                )
+
                 self.drone_map_axes.append(ax)
+                self.drone_coverage_axes.append(coverage_ax)
+                self.drone_coverage_markers.append(coverage_marker)
                 self.drone_status_axes.append(status_ax)
                 self.drone_border_indicators.append(indicator)
                 self.drone_border_labels.append(status_label)
@@ -263,12 +281,14 @@ class Visualizer:
         return f"D{drone.drone_id} — {phase}"
 
     def _update_drone_figure(self):
-        for drone, ax, image, indicator, status_label in zip(
+        for drone, ax, image, indicator, status_label, coverage_ax, coverage_marker in zip(
             self.drones,
             self.drone_map_axes,
             self.drone_map_images,
             self.drone_border_indicators,
             self.drone_border_labels,
+            self.drone_coverage_axes,
+            self.drone_coverage_markers,
         ):
             image.set_data(np.asarray(drone.grid_map).T)
             ax.set_title(self._drone_panel_title(drone))
@@ -278,6 +298,40 @@ class Visualizer:
             indicator.set_facecolor("green" if border_closed else "red")
             indicator.set_edgecolor("darkgreen" if border_closed else "darkred")
             status_label.set_text("Border closed" if border_closed else "Border open")
+
+            length = float(getattr(drone, "coverage_total_length", 0.0) or 0.0)
+            contour = np.asarray(
+                getattr(drone, "coverage_contour", np.empty((0, 2))), dtype=float
+            )
+            s_nodes = np.asarray(
+                getattr(drone, "coverage_cumulative_arclength", np.empty(0)),
+                dtype=float,
+            )
+            phase = getattr(drone.phase, "value", drone.phase)
+            is_coverage = phase == "Coverage"
+            coverage_ax.set_visible(is_coverage)
+            coverage_ax.clear()
+            coverage_ax.set_ylim(-0.5, 0.5)
+            coverage_ax.set_yticks([])
+            coverage_ax.set_xlabel("Curvilinear abscissa", fontsize=8)
+            coverage_ax.set_title("Coverage position", fontsize=9, pad=2)
+            coverage_ax.grid(axis="x", alpha=0.3)
+            if is_coverage and length > 0:
+                coverage_ax.set_xlim(0.0, length)
+                coverage_ax.plot([0.0, length], [0.0, 0.0], color="black", linewidth=1.5)
+                project = getattr(drone, "project_to_arc_length", None)
+                position = np.asarray(drone.estimated_pos, dtype=float)
+                if (callable(project) and contour.ndim == 2 and contour.shape[1] == 2
+                        and len(contour) and s_nodes.shape == (len(contour),)
+                        and position.shape == (2,) and np.all(np.isfinite(position))):
+                    s_position, _ = project(position, contour, s_nodes)
+                    coverage_marker.set_data([s_position], [0.0])
+                    coverage_ax.add_line(coverage_marker)
+                else:
+                    coverage_marker.set_data([], [])
+            else:
+                coverage_ax.set_xlim(0.0, max(length, 1.0))
+                coverage_marker.set_data([], [])
 
         # Figure 3 diagnostics are temporarily disabled.
         # for drone, axes, oil_image, dfs_image in zip(

@@ -159,7 +159,14 @@ class DroneController:
 
         if not targets:
             if self.drone.is_border_close(border):
-                self.drone.phase = "COVERAGE"
+                from drone import DronePhase
+
+                self.drone.phase = DronePhase.COVERAGE
+                self.initialize_coverage_phase()
+                contour = getattr(self.drone, "coverage_contour", np.empty((0, 2)))
+                if not getattr(self.drone, "_coverage_contour_shown", False):
+                    self._plot_ordered_contour(contour)
+                    self.drone._coverage_contour_shown = True
                 return np.zeros(2, dtype=float)
             return self._safe_pos_vec()
         target_points = np.asarray(targets, dtype=float)
@@ -167,9 +174,70 @@ class DroneController:
         target = target_points[int(np.argmin(distances))]
         return target - pos_est
 
+    def initialize_coverage_phase(self):
+        """Cache segment lengths and cumulative arc length for the contour."""
+        contour = np.asarray(self.drone.get_ordered_contour(), dtype=float)
+        if contour.ndim != 2 or contour.shape[1] != 2:
+            contour = np.empty((0, 2), dtype=float)
+
+        if len(contour) == 0:
+            segment_lengths = np.empty(0, dtype=float)
+            cumulative = np.empty(0, dtype=float)
+            total_length = 0.0
+        else:
+            following = np.roll(contour, -1, axis=0)
+            segment_lengths = np.linalg.norm(following - contour, axis=1)
+            cumulative = np.concatenate(([0.0], np.cumsum(segment_lengths[:-1])))
+            total_length = float(np.sum(segment_lengths))
+
+        self.drone.coverage_contour = contour.copy()
+        self.drone.coverage_segment_lengths = segment_lengths
+        self.drone.coverage_cumulative_arclength = cumulative
+        self.drone.coverage_total_length = total_length
+
     def _safe_pos_vec(self):
         """Return a finite two-dimensional copy of the drone heading."""
         pos_vec = np.asarray(self.drone.pos_vec, dtype=float)
         if pos_vec.shape != (2,) or not np.all(np.isfinite(pos_vec)):
             return np.zeros(2, dtype=float)
         return pos_vec.copy()
+
+    def _coverage_control_law(self, show_contour: bool = True):
+        """Hold position during the coverage phase."""
+        return np.zeros(2, dtype=float)
+
+    def _plot_ordered_contour(self, contour):
+        """Plot ordered contour points, connecting and labeling each point."""
+        import matplotlib.pyplot as plt
+
+        points = np.asarray(contour, dtype=float)
+        if points.ndim != 2 or points.shape[1] != 2 or len(points) == 0:
+            return None
+
+        figure_state = getattr(self, "_coverage_contour_figure", None)
+        if figure_state is None or not plt.fignum_exists(figure_state[0].number):
+            fig, ax = plt.subplots(num=f"Drone {self.drone.drone_id}: ordered border")
+            self._coverage_contour_figure = (fig, ax)
+        else:
+            fig, ax = figure_state
+            ax.clear()
+
+        is_closed = len(points) > 2 and np.linalg.norm(points[0] - points[-1]) > 1e-9
+        plotted = np.vstack((points, points[0])) if is_closed else points
+        ax.plot(plotted[:, 0], plotted[:, 1], "-o", markersize=3)
+
+        ax.set_title(f"Drone {self.drone.drone_id}: ordered border contour")
+        ax.set_xlabel("x")
+        ax.set_ylabel("y")
+        ax.set_xlim(-7.0, 7.0)
+        ax.set_ylim(-7.0, 7.0)
+        ax.set_aspect("equal", adjustable="box")
+        ax.grid(True)
+        fig.savefig(
+            f"tmp_output/ordered_border_contour_drone_{self.drone.drone_id}.png",
+            dpi=160,
+            bbox_inches="tight",
+        )
+        plt.show(block=False)
+        fig.canvas.draw_idle()
+        return fig, ax
