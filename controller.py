@@ -159,6 +159,7 @@ class DroneController:
 
         if not targets:
             if self.drone.is_border_close(border):
+                self.drone.phase = "COVERAGE"
                 return np.zeros(2, dtype=float)
             return self._safe_pos_vec()
         target_points = np.asarray(targets, dtype=float)
