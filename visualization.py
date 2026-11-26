@@ -307,6 +307,8 @@ class Visualizer:
                 getattr(drone, "coverage_cumulative_arclength", np.empty(0)),
                 dtype=float,
             )
+            cells = getattr(drone, "coverage_voronoi_cells", {}) or {}
+            arc_positions = getattr(drone, "coverage_drone_arc_positions", {}) or {}
             phase = getattr(drone.phase, "value", drone.phase)
             is_coverage = phase == "Coverage"
             coverage_ax.set_visible(is_coverage)
@@ -318,15 +320,57 @@ class Visualizer:
             coverage_ax.grid(axis="x", alpha=0.3)
             if is_coverage and length > 0:
                 coverage_ax.set_xlim(0.0, length)
-                coverage_ax.plot([0.0, length], [0.0, 0.0], color="black", linewidth=1.5)
-                project = getattr(drone, "project_to_arc_length", None)
+                palette = plt.get_cmap("tab10")
+                if cells:
+                    for cell_id, cell in cells.items():
+                        left, right = (float(v) % length for v in cell["bounds"])
+                        color = palette(int(cell_id) % 10)
+                        intervals = (
+                            [(left, right)] if left <= right
+                            else [(left, length), (0.0, right)]
+                        )
+                        for start, end in intervals:
+                            if end - start > 1e-12:
+                                coverage_ax.plot(
+                                    [start, end], [0.0, 0.0],
+                                    color=color, linewidth=5, solid_capstyle="butt",
+                                )
+                else:
+                    coverage_ax.plot([0.0, length], [0.0, 0.0], color="black", linewidth=2)
+                project = getattr(drone, "point_to_arc_length", None)
                 position = np.asarray(drone.estimated_pos, dtype=float)
                 if (callable(project) and contour.ndim == 2 and contour.shape[1] == 2
                         and len(contour) and s_nodes.shape == (len(contour),)
                         and position.shape == (2,) and np.all(np.isfinite(position))):
-                    s_position, _ = project(position, contour, s_nodes)
-                    coverage_marker.set_data([s_position], [0.0])
-                    coverage_ax.add_line(coverage_marker)
+                    own_s, _ = project(position, contour, s_nodes)
+                    arc_positions = dict(arc_positions)
+                    arc_positions[drone.drone_id] = own_s % length
+                    legend_handles = []
+                    for marker_id, arc_s in arc_positions.items():
+                        marker_color = palette(int(marker_id) % 10)
+                        coverage_ax.plot(
+                            [float(arc_s) % length], [0.0], marker="*",
+                            linestyle="None", markersize=13 if marker_id == drone.drone_id else 10,
+                            markerfacecolor=(marker_color if marker_id == drone.drone_id else "none"),
+                            markeredgecolor=("black" if marker_id == drone.drone_id else marker_color),
+                            markeredgewidth=2 if marker_id == drone.drone_id else 1.5,
+                            zorder=5 if marker_id == drone.drone_id else 4,
+                        )
+                        legend_handles.append(
+                            plt.Line2D(
+                                [], [], marker="*", linestyle="None",
+                                markerfacecolor=(marker_color if marker_id == drone.drone_id else "none"),
+                                markeredgecolor=("black" if marker_id == drone.drone_id else marker_color),
+                                markersize=9, label=f"D{marker_id}"
+                                + (" (corrente)" if marker_id == drone.drone_id else ""),
+                            )
+                        )
+                    if legend_handles:
+                        coverage_ax.legend(
+                            handles=legend_handles, loc="upper center",
+                            bbox_to_anchor=(0.5, -0.65), ncol=min(len(legend_handles), 4),
+                            fontsize=7, frameon=False,
+                        )
                 else:
                     coverage_marker.set_data([], [])
             else:

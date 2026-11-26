@@ -203,7 +203,57 @@ class DroneController:
         return pos_vec.copy()
 
     def _coverage_control_law(self, show_contour: bool = True):
-        """Hold position during the coverage phase."""
+        """Refine the 1D Voronoi cells and move toward this drone's Lloyd target."""
+        length = float(getattr(self.drone, "coverage_total_length", 0.0))
+        contour = np.asarray(
+            getattr(self.drone, "coverage_contour", np.empty((0, 2))), dtype=float
+        )
+        s_nodes = np.asarray(
+            getattr(self.drone, "coverage_cumulative_arclength", np.empty(0)),
+            dtype=float,
+        )
+        if (length > 0.0 and contour.ndim == 2 and contour.shape[1] == 2
+                and len(contour) and s_nodes.shape == (len(contour),)):
+            position = np.asarray(self.drone.estimated_pos, dtype=float)
+            if position.shape == (2,) and np.all(np.isfinite(position)):
+                own_s, _ = self.drone.point_to_arc_length(position, contour, s_nodes)
+                known = dict(getattr(self.drone, "known_arc_positions", {}) or {})
+                known[self.drone.drone_id] = own_s % length
+                cells = {}
+                # Two Lloyd updates are enough to refine the distributed seeds
+                # without making the control step expensive.
+                for _ in range(2):
+                    cells = self.drone.compute_voronoi_1d_cells(known, length)
+                    known = {
+                        drone_id: cell["s_target"]
+                        for drone_id, cell in cells.items()
+                    }
+                self.drone.coverage_voronoi_cells = cells
+                self.drone.coverage_voronoi_positions = known
+                self.drone.coverage_drone_arc_positions = {
+                    drone_id: float(s_val) % length
+                    for drone_id, s_val in dict(
+                        getattr(self.drone, "known_arc_positions", {}) or {}
+                    ).items()
+                }
+                self.drone.coverage_drone_arc_positions[self.drone.drone_id] = own_s % length
+                own_cell = cells.get(self.drone.drone_id)
+                if own_cell is not None:
+                    target_s = float(own_cell["s_target"]) % length
+                    target_pos = np.asarray(
+                        self.drone.arc_length_to_point(
+                            target_s, contour, s_nodes, length
+                        ),
+                        dtype=float,
+                    )
+                    error = target_pos - position
+                    distance = float(np.linalg.norm(error))
+                    if distance > 1e-12:
+                        speed = min(
+                            float(getattr(self.drone, "max_speed", 0.18)),
+                            distance,
+                        )
+                        return error * (speed / distance)
         return np.zeros(2, dtype=float)
 
     def _plot_ordered_contour(self, contour):

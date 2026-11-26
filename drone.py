@@ -407,3 +407,66 @@ class Drone:
         p_end = pts[(idx + 1) % n]
         return p_start + alpha * (p_end - p_start)
     
+
+    def compute_voronoi_1d_cells(self, s_by_drone, total_length):
+        """Partiziona un anello chiuso di lunghezza total_length tra i droni in 1D.
+
+        Restituisce per ciascun drone la coordinata d'arco target (centro di Lloyd),
+        le frontiere della cella (b_left, b_right) e la lunghezza della cella (width).
+        """
+        L = float(total_length)
+        if L <= 0.0:
+            raise ValueError("total_length deve essere maggiore di 0.")
+        if not s_by_drone:
+            raise ValueError("s_by_drone non può essere vuoto.")
+
+        # Normalizza ogni ascissa sull'intervallo [0, L)
+        normalized = [
+            (drone_id, float(s_val) % L) for drone_id, s_val in s_by_drone.items()
+        ]
+
+        m = len(normalized)
+        if m == 1:
+            only_id, s_single = normalized[0]
+            b_left = s_single
+            b_right = s_single
+            s_target = (s_single + 0.5 * L) % L
+            return {
+                only_id: {
+                    "s": s_single,
+                    "s_target": s_target,
+                    "bounds": (b_left, b_right),
+                    "width": L,
+                }
+            }
+
+        # Ordina i droni lungo l'anello per ascissa curvilinea crescente
+        ordered = sorted(normalized, key=lambda item: item[1])
+        s_sorted = [item[1] for item in ordered]
+
+        cells = {}
+        for r, (drone_id, s_r) in enumerate(ordered):
+            s_prev = s_sorted[(r - 1) % m]
+            s_next = s_sorted[(r + 1) % m]
+
+            # Distanze circolari verso il drone precedente e verso il successivo
+            delta_prev = (s_r - s_prev) % L
+            delta_next = (s_next - s_r) % L
+
+            # Frontiere a metà arco tra droni consecutivi
+            b_left = (s_r - 0.5 * delta_prev) % L
+            b_right = (s_r + 0.5 * delta_next) % L
+
+            # Lunghezza della cella e punto medio (target di Lloyd)
+            width = 0.5 * (delta_prev + delta_next)
+            s_target = (b_left + 0.5 * width) % L
+
+            cells[drone_id] = {
+                "s": s_r,
+                "s_target": s_target,
+                "bounds": (b_left, b_right),
+                "width": width,
+            }
+
+        return cells
+    

@@ -215,6 +215,91 @@ class SimulationEngine:
             drone.update_grid_map()
         return [drone.grid_map for drone in self.drones]
 
+    def share_drone_1d_pos_multihop(
+        self,
+        drones=None,
+        comm_radius=None,
+        max_hops=3,
+        use_estimated_pos=True,
+    ):
+        """Propaga le coordinate s dei droni in COVERAGE usando tutti i droni come relay."""
+        from drone import DronePhase
+
+        target_drones = list(self.drones if drones is None else drones)
+        if not target_drones:
+            return {}
+
+        radius = self.comm_radius if comm_radius is None else float(comm_radius)
+        attr = "estimated_pos" if use_estimated_pos else "real_pos"
+        positions = {
+            d.drone_id: np.asarray(getattr(d, attr), dtype=float)
+            for d in target_drones
+        }
+
+        coverage_drones = []
+        tables = {}
+        for d in target_drones:
+            tables[d.drone_id] = {}
+            if DronePhase(d.phase) != DronePhase.COVERAGE:
+                continue
+            contour = getattr(d, "coverage_contour", None)
+            s_nodes = getattr(d, "coverage_cumulative_arclength", None)
+            total_length = float(getattr(d, "coverage_total_length", 0.0))
+            if contour is None or s_nodes is None or len(contour) == 0 or total_length <= 0.0:
+                continue
+            s_val, _ = d.point_to_arc_length(positions[d.drone_id], contour, s_nodes)
+            coverage_drones.append(d)
+            tables[d.drone_id][d.drone_id] = (float(s_val) % total_length, 0)
+
+        if not coverage_drones:
+            for d in target_drones:
+                print(
+                    f"Drone {d.drone_id} known_arc_positions:",
+                    getattr(d, "known_arc_positions", None),
+                )
+            return {}
+
+        all_ids = [d.drone_id for d in target_drones]
+        neighbors_by_id = {
+            d.drone_id: [
+                n.drone_id
+                for n in self.get_neighbors(
+                    d,
+                    target_drones,
+                    comm_radius=radius,
+                    use_estimated_pos=use_estimated_pos,
+                    positions=positions,
+                )
+            ]
+            for d in target_drones
+        }
+
+        for _ in range(max_hops):
+            snapshots = {did: dict(table) for did, table in tables.items()}
+            for did in all_ids:
+                current_table = tables[did]
+                for nbr_id in neighbors_by_id[did]:
+                    for src_id, (s_val, hop_dist) in snapshots[nbr_id].items():
+                        next_hop = hop_dist + 1
+                        if next_hop > max_hops:
+                            continue
+                        if src_id not in current_table or next_hop < current_table[src_id][1]:
+                            current_table[src_id] = (s_val, next_hop)
+
+        s_maps_by_drone = {}
+        for d in coverage_drones:
+            s_map = {src_id: val[0] for src_id, val in tables[d.drone_id].items()}
+            d.known_arc_positions = s_map
+            s_maps_by_drone[d.drone_id] = s_map
+
+        # for d in target_drones:
+        #     print(
+        #         f"Drone {d.drone_id} known_arc_positions:",
+        #         getattr(d, "known_arc_positions", None),
+        #     )
+
+        return s_maps_by_drone
+
     def _sample_field(self):
         field = np.asarray(
             self.oil_spill.field(self.sim_map.X, self.sim_map.Y), dtype=float
@@ -228,11 +313,8 @@ class SimulationEngine:
         self.oil_spill.update(self.dt)
         self.world_field = self._sample_field()
         self.update_drone_grid_map()
-        self.run_consensus(
-            comm_radius=self.comm_radius,
-            num_rounds=self.consensus_rounds,
-            use_estimated_pos=False,
-        )
+        self.share_drone_1d_pos_multihop(comm_radius=self.comm_radius, max_hops=5, use_estimated_pos=False,)
+        self.run_consensus(comm_radius=self.comm_radius, num_rounds=self.consensus_rounds, use_estimated_pos=False,)
         self.update_drone_positions()
         self.frame += 1
         self.time += self.dt
