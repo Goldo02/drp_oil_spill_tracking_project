@@ -219,15 +219,7 @@ class DroneController:
                 own_s, _ = self.drone.point_to_arc_length(position, contour, s_nodes)
                 known = dict(getattr(self.drone, "known_arc_positions", {}) or {})
                 known[self.drone.drone_id] = own_s % length
-                cells = {}
-                # Two Lloyd updates are enough to refine the distributed seeds
-                # without making the control step expensive.
-                for _ in range(2):
-                    cells = self.drone.compute_voronoi_1d_cells(known, length)
-                    known = {
-                        drone_id: cell["s_target"]
-                        for drone_id, cell in cells.items()
-                    }
+                cells = self.drone.compute_voronoi_1d_cells(known, length)
                 self.drone.coverage_voronoi_cells = cells
                 self.drone.coverage_voronoi_positions = known
                 self.drone.coverage_drone_arc_positions = {
@@ -246,14 +238,8 @@ class DroneController:
                         ),
                         dtype=float,
                     )
-                    error = target_pos - position
-                    distance = float(np.linalg.norm(error))
-                    if distance > 1e-12:
-                        speed = min(
-                            float(getattr(self.drone, "max_speed", 0.18)),
-                            distance,
-                        )
-                        return error * (speed / distance)
+                    gain = float(getattr(self.drone, "coverage_gain", 1.0))
+                    return gain * (target_pos - position)
         return np.zeros(2, dtype=float)
 
     def _plot_ordered_contour(self, contour):
