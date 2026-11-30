@@ -215,6 +215,108 @@ class SimulationEngine:
             drone.update_grid_map()
         return [drone.grid_map for drone in self.drones]
 
+    def decay_drone_map_memory(self):
+        """Apply phase-specific forgetting once before collecting new readings."""
+        from drone import DronePhase
+
+        retention_by_phase = {
+            DronePhase.MAPPING: "map_decay_mapping",
+            DronePhase.COVERAGE: "map_decay_coverage",
+            DronePhase.PATROL: "map_decay_patrol",
+        }
+        maps = {}
+        for drone in self.drones:
+            phase = DronePhase(drone.phase)
+            retention_attr = retention_by_phase[phase]
+            retention = float(getattr(drone, retention_attr))
+            maps[drone.drone_id] = drone.decay_map_memory(retention)
+        return maps
+
+    def update_drone_contours(self):
+        """Refresh contours for drones currently in coverage or patrol phase."""
+        from drone import DronePhase
+
+        contours = {}
+        for drone in self.drones:
+            if DronePhase(drone.phase) not in (DronePhase.COVERAGE, DronePhase.PATROL):
+                continue
+            drone.drone_controller.initialize_coverage_phase()
+            contours[drone.drone_id] = drone.coverage_contour
+        return contours
+
+    def share_patrol_message(
+        self,
+        drones=None,
+        comm_radius=None,
+        max_hops=5,
+        use_estimated_pos=False,
+    ):
+        """Propagate patrol activation from patrol drones through nearby peers."""
+        from drone import DronePhase
+
+        target_drones = list(self.drones if drones is None else drones)
+        if not target_drones:
+            return []
+
+        radius = self.comm_radius if comm_radius is None else float(comm_radius)
+        if not np.isfinite(radius) or radius < 0.0:
+            raise ValueError("comm_radius must be a finite non-negative number")
+        try:
+            max_hops = operator.index(max_hops)
+        except TypeError as exc:
+            raise TypeError("max_hops must be a non-negative integer") from exc
+        if isinstance(max_hops, bool) or max_hops < 0:
+            raise ValueError("max_hops must be a non-negative integer")
+
+        by_id = {drone.drone_id: drone for drone in target_drones}
+        attr = "estimated_pos" if use_estimated_pos else "real_pos"
+        positions = {
+            drone.drone_id: np.asarray(getattr(drone, attr), dtype=float)
+            for drone in target_drones
+        }
+        neighbors = {
+            drone.drone_id: [
+                other.drone_id
+                for other in self.get_neighbors(
+                    drone,
+                    target_drones,
+                    comm_radius=radius,
+                    use_estimated_pos=use_estimated_pos,
+                    positions=positions,
+                )
+            ]
+            for drone in target_drones
+        }
+
+        sources = {
+            drone.drone_id
+            for drone in target_drones
+            if (
+                DronePhase(drone.phase) == DronePhase.PATROL
+                and float(getattr(drone, "coverage_total_length", 0.0)) > 0.0
+                and len(getattr(drone, "coverage_contour", ())) > 0
+            )
+        }
+        reached = set(sources)
+        frontier = set(sources)
+        for _ in range(max_hops):
+            next_frontier = {
+                neighbor_id
+                for drone_id in frontier
+                for neighbor_id in neighbors[drone_id]
+                if neighbor_id not in reached
+            }
+            if not next_frontier:
+                break
+            reached.update(next_frontier)
+            frontier = next_frontier
+
+        # Each reached drone recomputes its own contour in update_drone_contours.
+        for drone_id in reached:
+            drone = by_id[drone_id]
+            drone.phase = DronePhase.PATROL
+        return [drone_id for drone_id in by_id if drone_id in reached]
+
     def share_drone_1d_pos_multihop(
         self,
         drones=None,
@@ -222,7 +324,7 @@ class SimulationEngine:
         max_hops=3,
         use_estimated_pos=True,
     ):
-        """Propaga le coordinate s dei droni in COVERAGE usando tutti i droni come relay."""
+        """Propaga le coordinate s dei droni in COVERAGE e PATROL."""
         from drone import DronePhase
 
         target_drones = list(self.drones if drones is None else drones)
@@ -240,7 +342,7 @@ class SimulationEngine:
         tables = {}
         for d in target_drones:
             tables[d.drone_id] = {}
-            if DronePhase(d.phase) != DronePhase.COVERAGE:
+            if DronePhase(d.phase) not in (DronePhase.COVERAGE, DronePhase.PATROL):
                 continue
             contour = getattr(d, "coverage_contour", None)
             s_nodes = getattr(d, "coverage_cumulative_arclength", None)
@@ -311,10 +413,13 @@ class SimulationEngine:
     def step(self):
         """Advance the environment and every drone by one timestep."""
         self.oil_spill.update(self.dt)
-        self.world_field = self._sample_field()
+        self.world_field[...] = self._sample_field()
+        self.decay_drone_map_memory()
         self.update_drone_grid_map()
         self.share_drone_1d_pos_multihop(comm_radius=self.comm_radius, max_hops=5, use_estimated_pos=False,)
         self.run_consensus(comm_radius=self.comm_radius, num_rounds=self.consensus_rounds, use_estimated_pos=False,)
+        self.share_patrol_message(comm_radius=self.comm_radius,max_hops=5,use_estimated_pos=False,)
+        self.update_drone_contours()
         self.update_drone_positions()
         self.frame += 1
         self.time += self.dt

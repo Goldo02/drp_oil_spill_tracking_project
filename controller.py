@@ -163,10 +163,12 @@ class DroneController:
 
                 self.drone.phase = DronePhase.COVERAGE
                 self.initialize_coverage_phase()
-                contour = getattr(self.drone, "coverage_contour", np.empty((0, 2)))
-                if not getattr(self.drone, "_coverage_contour_shown", False):
-                    self._plot_ordered_contour(contour)
-                    self.drone._coverage_contour_shown = True
+                # La visualizzazione del contorno estratto per ogni drone è
+                # disattivata; il contorno resta disponibile per coverage/patrol.
+                # contour = getattr(self.drone, "coverage_contour", np.empty((0, 2)))
+                # if not getattr(self.drone, "_coverage_contour_shown", False):
+                #     self._plot_ordered_contour(contour)
+                #     self.drone._coverage_contour_shown = True
                 return np.zeros(2, dtype=float)
             return self._safe_pos_vec()
         target_points = np.asarray(targets, dtype=float)
@@ -239,8 +241,63 @@ class DroneController:
                         dtype=float,
                     )
                     gain = float(getattr(self.drone, "coverage_gain", 1.0))
-                    return gain * (target_pos - position)
+                    action = gain * (target_pos - position)
+                    if self.drone.is_coverage_stable():
+                        from drone import DronePhase
+
+                        self.drone.phase = DronePhase.PATROL
+                    return action
         return np.zeros(2, dtype=float)
+
+    def _patrol_control_law(self):
+        """Advance on the contour while correcting spacing between neighbors."""
+        length = float(getattr(self.drone, "coverage_total_length", 0.0))
+        contour = np.asarray(
+            getattr(self.drone, "coverage_contour", np.empty((0, 2))), dtype=float
+        )
+        s_nodes = np.asarray(
+            getattr(self.drone, "coverage_cumulative_arclength", np.empty(0)),
+            dtype=float,
+        )
+        position = np.asarray(self.drone.estimated_pos, dtype=float)
+        if (length <= 0.0 or contour.ndim != 2 or contour.shape[1] != 2
+                or len(contour) == 0 or s_nodes.shape != (len(contour),)
+                or position.shape != (2,) or not np.all(np.isfinite(position))):
+            return np.zeros(2, dtype=float)
+
+        own_s, _ = self.drone.point_to_arc_length(position, contour, s_nodes)
+        direction = -1.0 if float(getattr(self.drone, "patrol_direction", 1.0)) < 0 else 1.0
+        arc_positions = dict(getattr(self.drone, "known_arc_positions", {}) or {})
+        arc_positions[self.drone.drone_id] = float(own_s) % length
+        ordered = sorted(
+            ((direction * float(s)) % length, drone_id)
+            for drone_id, s in arc_positions.items()
+        )
+        own_oriented_s = (direction * own_s) % length
+        own_index = next(
+            i for i, (_, drone_id) in enumerate(ordered)
+            if drone_id == self.drone.drone_id
+        )
+        if len(ordered) > 1:
+            previous_s = ordered[(own_index - 1) % len(ordered)][0]
+            next_s = ordered[(own_index + 1) % len(ordered)][0]
+            gap_behind = (own_oriented_s - previous_s) % length
+            gap_ahead = (next_s - own_oriented_s) % length
+            spacing_correction = float(
+                getattr(self.drone, "patrol_spacing_gain", 0.1)
+            ) * (gap_ahead - gap_behind)
+        else:
+            spacing_correction = 0.0
+
+        cruise_step = float(getattr(self.drone, "patrol_speed", 0.15))
+        step_s = max(0.0, cruise_step + spacing_correction)
+        target_s = (direction * (own_oriented_s + step_s)) % length
+        target_pos = np.asarray(
+            self.drone.arc_length_to_point(target_s, contour, s_nodes, length),
+            dtype=float,
+        )
+        gain = float(getattr(self.drone, "patrol_gain", 1.0))
+        return gain * (target_pos - position)
 
     def _plot_ordered_contour(self, contour):
         """Plot ordered contour points, connecting and labeling each point."""

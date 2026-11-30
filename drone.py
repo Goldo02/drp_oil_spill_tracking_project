@@ -52,6 +52,9 @@ class Drone:
         self.grid_map = np.zeros((200, 200), dtype=float)
         self._map_sum = np.zeros_like(self.grid_map, dtype=float)
         self._map_count = np.zeros_like(self.grid_map, dtype=float)
+        self.map_decay_mapping = 0.9999
+        self.map_decay_coverage = 0.95
+        self.map_decay_patrol = 0.90
         domain = (-7.0, 7.0)
         self.sim_map = SimulationMap(
             xlim=domain, ylim=domain, grid_size=self.grid_map.shape
@@ -102,6 +105,15 @@ class Drone:
         updated[observed] = self._map_sum[observed] / self._map_count[observed]
         self.grid_map = updated
         return self.grid_map
+
+    def decay_map_memory(self, retention: float):
+        """Reduce the weight of past camera observations by a retention factor."""
+        retention = float(retention)
+        if not np.isfinite(retention) or not 0.0 <= retention <= 1.0:
+            raise ValueError("retention must be finite and between 0 and 1")
+        self._map_sum *= retention
+        self._map_count *= retention
+        return self.refresh_grid_map()
 
     def uniform_consensus_step_from_neighbors(
         self,
@@ -469,4 +481,24 @@ class Drone:
             }
 
         return cells
+
+    def is_coverage_stable(self, tolerance_ratio=0.05):
+        """Return whether all known 1D Voronoi cells have nearly equal widths."""
+        cells = getattr(self, "coverage_voronoi_cells", None)
+        if not isinstance(cells, dict) or len(cells) < 2:
+            return False
+        try:
+            widths = np.asarray(
+                [float(cell["width"]) for cell in cells.values()], dtype=float
+            )
+            tolerance_ratio = float(tolerance_ratio)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return False
+        if (not np.all(np.isfinite(widths)) or np.any(widths < 0.0)
+                or not np.isfinite(tolerance_ratio) or tolerance_ratio < 0.0):
+            return False
+        mean_width = float(np.mean(widths))
+        if mean_width <= 1e-12:
+            return False
+        return float(np.max(widths) - np.min(widths)) <= tolerance_ratio * mean_width
     
