@@ -178,7 +178,25 @@ class DroneController:
 
     def initialize_coverage_phase(self):
         """Cache segment lengths and cumulative arc length for the contour."""
-        contour = np.asarray(self.drone.get_ordered_contour(), dtype=float)
+        border_mask = np.asarray(self.drone.get_border_mask(), dtype=bool)
+        debug = self.drone.get_border_dfs_debug(border_mask=border_mask)
+        contour = np.empty((0, 2), dtype=float)
+
+        if debug["count"] >= 50:
+            candidate = np.asarray(
+                self.drone.get_ordered_contour(border_mask=border_mask), dtype=float
+            )
+            if candidate.ndim == 2 and candidate.shape[1] == 2 and len(candidate) >= 3:
+                self.drone.last_valid_border_mask = border_mask.copy()
+                contour = candidate
+
+        if len(contour) == 0:
+            saved_mask = getattr(self.drone, "last_valid_border_mask", None)
+            if saved_mask is not None:
+                contour = np.asarray(
+                    self.drone.get_ordered_contour(border_mask=saved_mask), dtype=float
+                )
+
         if contour.ndim != 2 or contour.shape[1] != 2:
             contour = np.empty((0, 2), dtype=float)
 

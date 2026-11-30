@@ -52,8 +52,9 @@ class Drone:
         self.grid_map = np.zeros((200, 200), dtype=float)
         self._map_sum = np.zeros_like(self.grid_map, dtype=float)
         self._map_count = np.zeros_like(self.grid_map, dtype=float)
-        self.map_decay_mapping = 0.9999
-        self.map_decay_coverage = 0.95
+        self.last_valid_border_mask = None
+        self.map_decay_mapping = 1.0
+        self.map_decay_coverage = 1.0
         self.map_decay_patrol = 0.90
         domain = (-7.0, 7.0)
         self.sim_map = SimulationMap(
@@ -267,7 +268,7 @@ class Drone:
         water_neighbors = binary_dilation(observed_water, structure=cross)
         return oil & water_neighbors
 
-    def get_ordered_contour(self):
+    def get_ordered_contour(self, border_mask=None):
         """Return the longest ordered contour enclosed by the detected border.
 
         The returned array has shape ``(N, 2)`` and contains continuous
@@ -280,7 +281,7 @@ class Drone:
         if contourpy is None:
             return np.empty((0, 2), dtype=float)
 
-        debug = self.get_border_dfs_debug()
+        debug = self.get_border_dfs_debug(border_mask=border_mask)
         enclosed = np.asarray(debug["counted"], dtype=float)
         if enclosed.ndim != 2 or not np.any(enclosed):
             return np.empty((0, 2), dtype=float)
