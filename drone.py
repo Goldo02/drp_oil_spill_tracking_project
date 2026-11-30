@@ -53,6 +53,7 @@ class Drone:
         self._map_sum = np.zeros_like(self.grid_map, dtype=float)
         self._map_count = np.zeros_like(self.grid_map, dtype=float)
         self.last_valid_border_mask = None
+        self.known_drone_positions = {}
         self.map_decay_mapping = 1.0
         self.map_decay_coverage = 1.0
         self.map_decay_patrol = 0.90

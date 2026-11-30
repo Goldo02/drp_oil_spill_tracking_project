@@ -469,7 +469,7 @@ class Visualizer:
             if show_contour_panel and length > 0:
                 coverage_ax.set_xlim(0.0, length)
                 palette = plt.get_cmap("tab10")
-                if cells:
+                if cells and phase == "Coverage":
                     for cell_id, cell in cells.items():
                         left, right = (float(v) % length for v in cell["bounds"])
                         color = palette(int(cell_id) % 10)

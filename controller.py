@@ -222,6 +222,20 @@ class DroneController:
             return np.zeros(2, dtype=float)
         return pos_vec.copy()
 
+    def _project_known_drone_positions(self, contour, s_nodes, length):
+        """Project communicated GPS points onto this drone's own contour."""
+        known_positions = dict(
+            getattr(self.drone, "known_drone_positions", {}) or {}
+        )
+        arc_positions = {}
+        for drone_id, position in known_positions.items():
+            point = np.asarray(position, dtype=float)
+            if point.shape != (2,) or not np.all(np.isfinite(point)):
+                continue
+            s_val, _ = self.drone.point_to_arc_length(point, contour, s_nodes)
+            arc_positions[drone_id] = float(s_val) % length
+        return arc_positions
+
     def _coverage_control_law(self, show_contour: bool = True):
         """Refine the 1D Voronoi cells and move toward this drone's Lloyd target."""
         length = float(getattr(self.drone, "coverage_total_length", 0.0))
@@ -237,18 +251,14 @@ class DroneController:
             position = np.asarray(self.drone.estimated_pos, dtype=float)
             if position.shape == (2,) and np.all(np.isfinite(position)):
                 own_s, _ = self.drone.point_to_arc_length(position, contour, s_nodes)
-                known = dict(getattr(self.drone, "known_arc_positions", {}) or {})
+                known = self._project_known_drone_positions(
+                    contour, s_nodes, length
+                )
                 known[self.drone.drone_id] = own_s % length
                 cells = self.drone.compute_voronoi_1d_cells(known, length)
                 self.drone.coverage_voronoi_cells = cells
                 self.drone.coverage_voronoi_positions = known
-                self.drone.coverage_drone_arc_positions = {
-                    drone_id: float(s_val) % length
-                    for drone_id, s_val in dict(
-                        getattr(self.drone, "known_arc_positions", {}) or {}
-                    ).items()
-                }
-                self.drone.coverage_drone_arc_positions[self.drone.drone_id] = own_s % length
+                self.drone.coverage_drone_arc_positions = dict(known)
                 own_cell = cells.get(self.drone.drone_id)
                 if own_cell is not None:
                     target_s = float(own_cell["s_target"]) % length
@@ -285,8 +295,11 @@ class DroneController:
 
         own_s, _ = self.drone.point_to_arc_length(position, contour, s_nodes)
         direction = -1.0 if float(getattr(self.drone, "patrol_direction", 1.0)) < 0 else 1.0
-        arc_positions = dict(getattr(self.drone, "known_arc_positions", {}) or {})
+        arc_positions = self._project_known_drone_positions(
+            contour, s_nodes, length
+        )
         arc_positions[self.drone.drone_id] = float(own_s) % length
+        self.drone.coverage_drone_arc_positions = dict(arc_positions)
         ordered = sorted(
             ((direction * float(s)) % length, drone_id)
             for drone_id, s in arc_positions.items()
