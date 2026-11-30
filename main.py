@@ -120,6 +120,11 @@ def build_parser():
         help="Consensus weighting method used by each drone (default: metropolis).",
     )
     parser.add_argument("--delay", type=float, default=0.00, help="Seconds between displayed frames.")
+    parser.add_argument(
+        "--hide-camera-border-points",
+        action="store_true",
+        help="Hide per-drone camera border points in Figure 1.",
+    )
     parser.add_argument("--headless", action="store_true", help="Run without a window and save the final field.")
     parser.add_argument("--output", default="oil_spill_final.png", help="Headless output image path.")
     parser.add_argument(
@@ -168,6 +173,7 @@ def run(args):
         interactive=not args.headless,
         drones=engine.drones,
         comm_radius=engine.comm_radius,
+        show_camera_border_points=not args.hide_camera_border_points,
     )
     frames = [visualizer.capture_frame()]
     drone_frames = [visualizer.capture_drone_frame()]

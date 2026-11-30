@@ -19,10 +19,12 @@ class Visualizer:
         interactive=True,
         drones=None,
         comm_radius=4.0,
+        show_camera_border_points=True,
     ):
         self.sim_map = sim_map
         self.drones = list(drones or [])
         self.comm_radius = float(comm_radius)
+        self.show_camera_border_points = bool(show_camera_border_points)
         self.interactive = bool(interactive)
         if self.interactive:
             plt.ion()
@@ -114,11 +116,17 @@ class Visualizer:
 
     def _create_drone_figure(self):
         """Create figure 2 with one phase, local-map, and status row per drone."""
-        self.drone_fig = plt.figure(num=2, figsize=(14, 9), dpi=80)
+        self.drone_fig = plt.figure(num=2, figsize=(18, 9), dpi=80)
         self.drone_fig.clear()
         self.drone_map_axes = []
+        self.drone_contour_axes = []
+        self.drone_contour_lines = []
         self.drone_coverage_axes = []
         self.drone_coverage_markers = []
+        self.drone_gps_markers = []
+        self.drone_camera_boxes = []
+        self.drone_sensor_axes = []
+        self.drone_sensor_images = []
         self.drone_status_axes = []
         self.drone_border_indicators = []
         self.drone_border_labels = []
@@ -131,6 +139,19 @@ class Visualizer:
             cols = int(math.ceil(math.sqrt(len(self.drones))))
             rows = int(math.ceil(len(self.drones) / cols))
             self.drone_map_images = []
+            phases = [getattr(drone.phase, "value", drone.phase) for drone in self.drones]
+            contour_rows = [
+                any(
+                    phases[index] in ("Coverage", "Patrol")
+                    for index in range(row * cols, min((row + 1) * cols, len(phases)))
+                )
+                for row in range(rows)
+            ]
+            row_heights = [
+                ratio
+                for row in range(rows)
+                for ratio in (10, 3 if contour_rows[row] else 0.15, 1)
+            ]
 
             outer = GridSpec(
                 1, 2, figure=self.drone_fig,
@@ -139,18 +160,29 @@ class Visualizer:
                 wspace=0.08,
             )
             inner = GridSpecFromSubplotSpec(
-                rows * 3, cols,
+                rows * 3, cols * 3 + (cols - 1),
                 subplot_spec=outer[0, 0],
-                height_ratios=[10, 1, 2] * rows,
-                hspace=0.5,
-                wspace=0.22,
+                height_ratios=row_heights,
+                hspace=0.35,
+                wspace=0.55,
             )
 
             for index, drone in enumerate(self.drones):
                 row = (index // cols) * 3
-                col = index % cols
+                col = (index % cols) * 4
 
-                ax = self.drone_fig.add_subplot(inner[row, col])
+                contour_ax = self.drone_fig.add_subplot(inner[row, col])
+                contour_ax.set_xlim(drone.sim_map.xlim)
+                contour_ax.set_ylim(drone.sim_map.ylim)
+                contour_ax.set_aspect("equal", adjustable="box")
+                contour_ax.set_xlabel("x")
+                contour_ax.set_ylabel("y")
+                contour_ax.set_title(
+                    f"D{drone.drone_id}: bordo estratto", fontsize=8.5, pad=8
+                )
+                contour_line, = contour_ax.plot([], [], "-o", markersize=2.5)
+
+                ax = self.drone_fig.add_subplot(inner[row, col + 1])
                 image = ax.imshow(
                     np.asarray(drone.grid_map).T,
                     extent=(*drone.sim_map.xlim, *drone.sim_map.ylim),
@@ -160,9 +192,54 @@ class Visualizer:
                 ax.set_aspect("equal", adjustable="box")
                 ax.set_xlabel("x")
                 ax.set_ylabel("y")
-                ax.set_title(self._drone_panel_title(drone), pad=8)
+                ax.set_title(self._drone_panel_title(drone), fontsize=8.5, pad=8)
+                gps_marker, = ax.plot(
+                    [], [], marker="x", linestyle="None", color="black",
+                    markersize=5, markeredgewidth=1.2, zorder=10,
+                    label="Posizione GPS stimata",
+                )
+                camera_box = Rectangle(
+                    (0.0, 0.0), 0.0, 0.0,
+                    fill=False, edgecolor="black", linestyle="--",
+                    linewidth=1.0, zorder=9,
+                )
+                ax.add_patch(camera_box)
 
-                status_ax = self.drone_fig.add_subplot(inner[row + 1, col])
+                sensor_ax = self.drone_fig.add_subplot(inner[row, col + 2])
+                sensor_image = sensor_ax.imshow(
+                    np.asarray(getattr(drone, "grid_image", np.zeros((1, 1)))).T,
+                    origin="lower", cmap="viridis", vmin=0.0, vmax=1.0,
+                    interpolation="nearest",
+                )
+                sensor_image.set_extent(
+                    (-0.5, sensor_image.get_array().shape[1] - 0.5,
+                     -0.5, sensor_image.get_array().shape[0] - 0.5)
+                )
+                sensor_ax.set_aspect("equal", adjustable="box")
+                sensor_ax.set_xlabel("pixel x")
+                sensor_ax.set_ylabel("pixel y")
+                sensor_ax.set_title(
+                    f"D{drone.drone_id}: lettura sensore", fontsize=8.5, pad=8
+                )
+
+                coverage_ax = self.drone_fig.add_subplot(
+                    inner[row + 1, col:col + 3]
+                )
+                phase = getattr(drone.phase, "value", drone.phase)
+                coverage_ax.set_visible(phase in ("Coverage", "Patrol"))
+                coverage_ax.set_ylim(-0.5, 0.5)
+                coverage_ax.set_yticks([])
+                coverage_ax.set_xlabel("Curvilinear abscissa", fontsize=8)
+                coverage_ax.set_title("Coverage position", fontsize=9, pad=2)
+                coverage_ax.grid(axis="x", alpha=0.3)
+                coverage_marker, = coverage_ax.plot(
+                    [], [], marker="x", linestyle="None", color="red",
+                    markersize=8, markeredgewidth=2,
+                )
+
+                status_ax = self.drone_fig.add_subplot(
+                    inner[row + 2, col:col + 3]
+                )
                 status_ax.set_xlim(0, 1)
                 status_ax.set_ylim(0, 1)
                 status_ax.axis("off")
@@ -184,21 +261,13 @@ class Visualizer:
                     clip_on=False,
                 )
 
-                coverage_ax = self.drone_fig.add_subplot(inner[row + 2, col])
-                coverage_ax.set_visible(
-                    getattr(drone.phase, "value", drone.phase) == "Coverage"
-                )
-                coverage_ax.set_ylim(-0.5, 0.5)
-                coverage_ax.set_yticks([])
-                coverage_ax.set_xlabel("Curvilinear abscissa", fontsize=8)
-                coverage_ax.set_title("Coverage position", fontsize=9, pad=2)
-                coverage_ax.grid(axis="x", alpha=0.3)
-                coverage_marker, = coverage_ax.plot(
-                    [], [], marker="x", linestyle="None", color="red",
-                    markersize=8, markeredgewidth=2,
-                )
-
                 self.drone_map_axes.append(ax)
+                self.drone_contour_axes.append(contour_ax)
+                self.drone_contour_lines.append(contour_line)
+                self.drone_gps_markers.append(gps_marker)
+                self.drone_camera_boxes.append(camera_box)
+                self.drone_sensor_axes.append(sensor_ax)
+                self.drone_sensor_images.append(sensor_image)
                 self.drone_coverage_axes.append(coverage_ax)
                 self.drone_coverage_markers.append(coverage_marker)
                 self.drone_status_axes.append(status_ax)
@@ -213,6 +282,10 @@ class Visualizer:
             )
         self.drone_fig.suptitle("Drone status and local maps", y=0.98)
         self.drone_fig.tight_layout()
+        self._drone_layout_signature = tuple(
+            getattr(drone.phase, "value", drone.phase) in ("Coverage", "Patrol")
+            for drone in self.drones
+        )
 
     def _create_dfs_figure(self):
         """Create figure 3 with the masks used by each drone's border DFS."""
@@ -281,20 +354,95 @@ class Visualizer:
         return f"D{drone.drone_id} — {phase}"
 
     def _update_drone_figure(self):
-        for drone, ax, image, indicator, status_label, coverage_ax, coverage_marker in zip(
+        layout_signature = tuple(
+            getattr(drone.phase, "value", drone.phase) in ("Coverage", "Patrol")
+            for drone in self.drones
+        )
+        if layout_signature != getattr(self, "_drone_layout_signature", None):
+            self._create_drone_figure()
+
+        for (drone, contour_ax, contour_line, ax, image, gps_marker, camera_box,
+             sensor_ax, sensor_image,
+             indicator, status_label, coverage_ax, coverage_marker) in zip(
             self.drones,
+            self.drone_contour_axes,
+            self.drone_contour_lines,
             self.drone_map_axes,
             self.drone_map_images,
+            self.drone_gps_markers,
+            self.drone_camera_boxes,
+            self.drone_sensor_axes,
+            self.drone_sensor_images,
             self.drone_border_indicators,
             self.drone_border_labels,
             self.drone_coverage_axes,
             self.drone_coverage_markers,
         ):
+            contour = np.asarray(
+                getattr(drone, "coverage_contour", np.empty((0, 2))), dtype=float
+            )
+            if contour.ndim == 2 and contour.shape[1] == 2 and len(contour):
+                ordered = np.vstack((contour, contour[0]))
+                contour_line.set_data(ordered[:, 0], ordered[:, 1])
+                contour_line.set_linestyle("-")
+                contour_line.set_marker("o")
+            else:
+                debug = drone.get_border_dfs_debug()
+                border_indices = np.argwhere(debug["border"])
+                if len(border_indices):
+                    border_points = np.column_stack((
+                        drone.sim_map.xlim[0]
+                        + (border_indices[:, 0] + 0.5) * drone.sim_map.dx,
+                        drone.sim_map.ylim[0]
+                        + (border_indices[:, 1] + 0.5) * drone.sim_map.dy,
+                    ))
+                    contour_line.set_data(border_points[:, 0], border_points[:, 1])
+                else:
+                    contour_line.set_data([], [])
+                contour_line.set_linestyle("None")
+                contour_line.set_marker("o")
+            contour_ax.set_title(f"D{drone.drone_id}: bordo rilevato", pad=8)
+
             image.set_data(np.asarray(drone.grid_map).T)
             ax.set_title(self._drone_panel_title(drone))
+            estimated_pos = np.asarray(getattr(drone, "estimated_pos", ()), dtype=float)
+            if estimated_pos.shape == (2,) and np.all(np.isfinite(estimated_pos)):
+                gps_marker.set_data([estimated_pos[0]], [estimated_pos[1]])
+                camera = drone.camera_sensor
+                bounds = getattr(camera, "last_bounds", None)
+                center = getattr(camera, "last_center", None)
+                dx = float(getattr(drone, "source_dx", 0.0) or 0.0)
+                dy = float(getattr(drone, "source_dy", 0.0) or 0.0)
+                if bounds is not None and center is not None and dx > 0 and dy > 0:
+                    i_start, i_stop, j_start, j_stop = bounds
+                    i_center, j_center = center
+                    x0 = estimated_pos[0] + (i_start - i_center - 0.5) * dx
+                    y0 = estimated_pos[1] + (j_start - j_center - 0.5) * dy
+                    width = (i_stop - i_start) * dx
+                    height = (j_stop - j_start) * dy
+                    camera_box.set_bounds(x0, y0, width, height)
+                    camera_box.set_visible(width > 0 and height > 0)
+                else:
+                    camera_box.set_visible(False)
+            else:
+                gps_marker.set_data([], [])
+                camera_box.set_visible(False)
 
-            border_mask = drone.get_border_mask()
-            border_closed = drone.is_border_close(border_mask)
+            sensor_reading = np.asarray(
+                getattr(drone, "grid_image", np.zeros((1, 1))), dtype=float
+            )
+            if sensor_reading.ndim == 2 and sensor_reading.size:
+                sensor_image.set_data(sensor_reading.T)
+                sensor_image.set_extent(
+                    (-0.5, sensor_reading.shape[0] - 0.5,
+                     -0.5, sensor_reading.shape[1] - 0.5)
+                )
+                sensor_ax.set_title(
+                    f"D{drone.drone_id}: lettura sensore ({sensor_reading.shape[1]}×{sensor_reading.shape[0]})",
+                    pad=8,
+                )
+
+            border_closed = drone.is_border_close()
             indicator.set_facecolor("green" if border_closed else "red")
             indicator.set_edgecolor("darkgreen" if border_closed else "darkred")
             status_label.set_text("Border closed" if border_closed else "Border open")
@@ -310,15 +458,15 @@ class Visualizer:
             cells = getattr(drone, "coverage_voronoi_cells", {}) or {}
             arc_positions = getattr(drone, "coverage_drone_arc_positions", {}) or {}
             phase = getattr(drone.phase, "value", drone.phase)
-            is_coverage = phase == "Coverage"
-            coverage_ax.set_visible(is_coverage)
+            show_contour_panel = phase in ("Coverage", "Patrol")
+            coverage_ax.set_visible(show_contour_panel)
             coverage_ax.clear()
             coverage_ax.set_ylim(-0.5, 0.5)
             coverage_ax.set_yticks([])
             coverage_ax.set_xlabel("Curvilinear abscissa", fontsize=8)
             coverage_ax.set_title("Coverage position", fontsize=9, pad=2)
             coverage_ax.grid(axis="x", alpha=0.3)
-            if is_coverage and length > 0:
+            if show_contour_panel and length > 0:
                 coverage_ax.set_xlim(0.0, length)
                 palette = plt.get_cmap("tab10")
                 if cells:
@@ -368,8 +516,8 @@ class Visualizer:
                     if legend_handles:
                         coverage_ax.legend(
                             handles=legend_handles, loc="upper center",
-                            bbox_to_anchor=(0.5, -0.65), ncol=min(len(legend_handles), 4),
-                            fontsize=7, frameon=False,
+                            bbox_to_anchor=(0.5, 0.98), ncol=min(len(legend_handles), 4),
+                            fontsize=7, frameon=False, borderaxespad=0.0,
                         )
                 else:
                     coverage_marker.set_data([], [])
@@ -444,23 +592,43 @@ class Visualizer:
             comm_circle.center = drone.real_pos
 
         for drone, border_scatter in zip(self.drones, self.border_scatters):
+            if not self.show_camera_border_points:
+                border_scatter.set_offsets(np.empty((0, 2), dtype=float))
+                continue
             border_mask = drone.get_border_mask()
             border_indices = np.argwhere(border_mask)
-            if len(border_indices) == 0:
+            camera = drone.camera_sensor
+            bounds = getattr(camera, "last_bounds", None)
+            center = getattr(camera, "last_center", None)
+            estimated_pos = np.asarray(
+                getattr(drone, "estimated_pos", ()), dtype=float
+            )
+            dx = float(getattr(drone, "source_dx", 0.0) or 0.0)
+            dy = float(getattr(drone, "source_dy", 0.0) or 0.0)
+            if (not len(border_indices) or bounds is None or center is None
+                    or estimated_pos.shape != (2,) or not np.all(np.isfinite(estimated_pos))
+                    or dx <= 0 or dy <= 0):
                 border_scatter.set_offsets(np.empty((0, 2), dtype=float))
                 continue
 
-            border_points = np.empty((len(border_indices), 2), dtype=float)
-            for index, (i, j) in enumerate(border_indices):
-                border_points[index] = SimulationEngine.discrete_to_continuous(
-                    drone.sim_map, int(i), int(j)
-                )
+            i_start, i_stop, j_start, j_stop = bounds
+            i_center, j_center = center
+            camera_x_min = estimated_pos[0] + (i_start - i_center - 0.5) * dx
+            camera_x_max = estimated_pos[0] + (i_stop - 1 - i_center + 0.5) * dx
+            camera_y_min = estimated_pos[1] + (j_start - j_center - 0.5) * dy
+            camera_y_max = estimated_pos[1] + (j_stop - 1 - j_center + 0.5) * dy
 
-            drone_position = np.asarray(drone.real_pos, dtype=float)
-            distances = np.linalg.norm(border_points - drone_position, axis=1)
-            nearest_count = min(10, len(border_points))
-            nearest_indices = np.argsort(distances)[:nearest_count]
-            border_scatter.set_offsets(border_points[nearest_indices])
+            border_points = np.column_stack((
+                drone.sim_map.xlim[0] + (border_indices[:, 0] + 0.5) * drone.sim_map.dx,
+                drone.sim_map.ylim[0] + (border_indices[:, 1] + 0.5) * drone.sim_map.dy,
+            ))
+            in_camera = (
+                (border_points[:, 0] >= camera_x_min)
+                & (border_points[:, 0] <= camera_x_max)
+                & (border_points[:, 1] >= camera_y_min)
+                & (border_points[:, 1] <= camera_y_max)
+            )
+            border_scatter.set_offsets(border_points[in_camera])
 
     def update(self, field, frame, time, drones=None):
         """Refresh the image and title for the current simulation state."""
