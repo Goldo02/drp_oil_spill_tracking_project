@@ -16,6 +16,8 @@ class SimulationEngine:
         dt=1.0,
         num_drones=5,
         comm_radius=5.0,
+        std_gps_noise=0.03,
+        std_camera_noise=0.03,
         consensus_rounds=10,
         consensus_method="metropolis",
     ):
@@ -27,10 +29,15 @@ class SimulationEngine:
         self.frame = 0
         self.time = 0.0
         self.world_field = self._sample_field()
-        self.drones = self.initialize_drones(num_drones)
         comm_radius = float(comm_radius)
         if not np.isfinite(comm_radius) or comm_radius < 0:
             raise ValueError("comm_radius must be a finite non-negative number")
+        std_gps_noise = float(std_gps_noise)
+        if not np.isfinite(std_gps_noise) or std_gps_noise < 0:
+            raise ValueError("std_gps_noise must be a finite non-negative number")
+        std_camera_noise = float(std_camera_noise)
+        if not np.isfinite(std_camera_noise) or std_camera_noise < 0:
+            raise ValueError("std_camera_noise must be a finite non-negative number")
         try:
             consensus_rounds = operator.index(consensus_rounds)
         except TypeError as exc:
@@ -43,6 +50,9 @@ class SimulationEngine:
         if consensus_method not in ("uniform", "metropolis"):
             raise ValueError("consensus_method must be 'uniform' or 'metropolis'")
         self.consensus_method = consensus_method
+        self.std_gps_noise = std_gps_noise
+        self.std_camera_noise = std_camera_noise
+        self.drones = self.initialize_drones(num_drones)
 
     def initialize_drones(self, num_drones=5):
         """Create drones at random positions with random unit heading vectors."""
@@ -74,8 +84,14 @@ class SimulationEngine:
                     pos_vec=pos_vec,
                     oil_spill_map=self.world_field,
                     sim_map=self.sim_map,
+                    gps_std_noise=self.std_gps_noise,
+                    camera_std_noise=self.std_camera_noise,
                 )
             )
+        # Controllers use this only to select the single-drone behavior;
+        # the multi-drone control laws remain unchanged.
+        for drone in drones:
+            drone._fleet_size = len(drones)
         return drones
 
     def get_neighbors(

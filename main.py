@@ -58,7 +58,11 @@ def build_simulation(args):
         spill,
         dt=args.dt,
         num_drones=args.num_drones,
+        comm_radius=args.comm_radius,
+        consensus_rounds=args.consensus_rounds,
         consensus_method=args.consensus_method,
+        std_gps_noise=args.std_gps_noise,
+        std_camera_noise=args.std_camera_noise,
     )
 
 
@@ -123,10 +127,26 @@ def build_parser():
         help="Numero di droni nella simulazione (default: 5).",
     )
     parser.add_argument(
+        "--comm-radius",
+        "--comm_radius",
+        dest="comm_radius",
+        type=float,
+        default=5.0,
+        help="Raggio di comunicazione dei droni (default: 5.0).",
+    )
+    parser.add_argument(
         "--consensus-method",
         choices=("uniform", "metropolis"),
         default="metropolis",
         help="Consensus weighting method used by each drone (default: metropolis).",
+    )
+    parser.add_argument(
+        "--consensus-rounds",
+        "--consensus_rounds",
+        dest="consensus_rounds",
+        type=int,
+        default=10,
+        help="Numero di round di consenso per ogni step (default: 10).",
     )
     parser.add_argument("--delay", type=float, default=0.00, help="Seconds between displayed frames.")
     parser.add_argument(
@@ -143,6 +163,30 @@ def build_parser():
     )
     parser.add_argument("--gif-fps", type=float, default=10.0)
     parser.add_argument("--gif-stride", type=int, default=1, help="Record every Nth simulation frame.")
+    parser.add_argument(
+        "--std-gps-noise",
+        "--std_gps_noise",
+        dest="std_gps_noise",
+        type=float,
+        default=0.03,
+        help="Deviazione standard del rumore GPS (default: 0.03).",
+    )
+    parser.add_argument(
+        "--std-camera-noise",
+        "--std_camera_noise",
+        dest="std_camera_noise",
+        type=float,
+        default=0.03,
+        help="Deviazione standard del rumore camera (default: 0.03).",
+    )
+    parser.add_argument(
+        "--experiment-name",
+        "--experiment_name",
+        dest="experiment_name",
+        type=str,
+        default="experiment",
+        help="Nome identificativo dell'esperimento (default: experiment).",
+    )
     return parser
 
 
@@ -162,12 +206,22 @@ def run(args):
         raise ValueError("dynamic-expand must be non-negative")
     if args.num_drones < 0:
         raise ValueError("num-drones must be non-negative")
+    if args.consensus_rounds < 0:
+        raise ValueError("consensus-rounds must be non-negative")
     if args.delay < 0.0:
         raise ValueError("delay must be non-negative")
     if args.gif_fps <= 0.0:
         raise ValueError("gif-fps must be positive")
     if args.gif_stride < 1:
         raise ValueError("gif-stride must be at least 1")
+    if not np.isfinite(args.comm_radius) or args.comm_radius < 0.0:
+        raise ValueError("comm-radius must be a finite non-negative number")
+    if not np.isfinite(args.std_gps_noise) or args.std_gps_noise < 0.0:
+        raise ValueError("std-gps-noise must be a finite non-negative number")
+    if not np.isfinite(args.std_camera_noise) or args.std_camera_noise < 0.0:
+        raise ValueError("std-camera-noise must be a finite non-negative number")
+    if not args.experiment_name.strip():
+        raise ValueError("experiment-name must not be empty")
 
     if args.headless:
         import matplotlib

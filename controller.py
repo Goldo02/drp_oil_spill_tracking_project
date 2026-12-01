@@ -236,6 +236,38 @@ class DroneController:
             arc_positions[drone_id] = float(s_val) % length
         return arc_positions
 
+    @staticmethod
+    def _project_onto_contour(position, contour, s_nodes, length):
+        """Return the closest point on a closed contour and its arc coordinate."""
+        point = np.asarray(position, dtype=float)
+        points = np.asarray(contour, dtype=float)
+        arc_nodes = np.asarray(s_nodes, dtype=float)
+        if (point.shape != (2,) or not np.all(np.isfinite(point))
+                or points.ndim != 2 or points.shape[1] != 2 or len(points) == 0
+                or arc_nodes.shape != (len(points),) or length <= 0.0):
+            return None, None, float("inf")
+
+        best_point = None
+        best_s = None
+        best_distance = float("inf")
+        for index, start in enumerate(points):
+            end = points[(index + 1) % len(points)]
+            segment = end - start
+            segment_length = float(np.linalg.norm(segment))
+            if segment_length <= 1e-12:
+                candidate = start
+                fraction = 0.0
+            else:
+                fraction = float(np.clip(np.dot(point - start, segment)
+                                         / (segment_length ** 2), 0.0, 1.0))
+                candidate = start + fraction * segment
+            distance = float(np.linalg.norm(point - candidate))
+            if distance < best_distance:
+                best_point = candidate.copy()
+                best_s = float((arc_nodes[index] + fraction * segment_length) % length)
+                best_distance = distance
+        return best_point, best_s, best_distance
+
     def _coverage_control_law(self, show_contour: bool = True):
         """Refine the 1D Voronoi cells and move toward this drone's Lloyd target."""
         length = float(getattr(self.drone, "coverage_total_length", 0.0))
@@ -250,6 +282,35 @@ class DroneController:
                 and len(contour) and s_nodes.shape == (len(contour),)):
             position = np.asarray(self.drone.estimated_pos, dtype=float)
             if position.shape == (2,) and np.all(np.isfinite(position)):
+                if int(getattr(self.drone, "_fleet_size", 1)) == 1:
+                    target_pos, own_s, distance = self._project_onto_contour(
+                        position, contour, s_nodes, length
+                    )
+                    if target_pos is None:
+                        return np.zeros(2, dtype=float)
+                    map_grid = self.drone.sim_map
+                    tolerance = 0.5 * float(np.hypot(map_grid.dx, map_grid.dy))
+                    action = target_pos - position
+                    if distance <= tolerance:
+                        from drone import DronePhase
+
+                        # Make the single-drone patrol direction clockwise,
+                        # independent of the contour extractor's point order.
+                        following = np.roll(contour, -1, axis=0)
+                        signed_area_twice = float(np.sum(
+                            contour[:, 0] * following[:, 1]
+                            - following[:, 0] * contour[:, 1]
+                        ))
+                        self.drone.patrol_direction = (
+                            -1.0 if signed_area_twice > 0.0 else 1.0
+                        )
+                        self.drone.phase = DronePhase.PATROL
+                        self.drone.coverage_voronoi_positions = {
+                            self.drone.drone_id: own_s
+                        }
+                        return np.zeros(2, dtype=float)
+                    return action
+
                 own_s, _ = self.drone.point_to_arc_length(position, contour, s_nodes)
                 known = self._project_known_drone_positions(
                     contour, s_nodes, length

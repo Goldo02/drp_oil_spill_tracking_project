@@ -35,6 +35,8 @@ class Drone:
         oil_spill_map=None,
         sim_map=None,
         camera_n=60,
+        gps_std_noise=0.03,
+        camera_std_noise=0.03,
         phase=DronePhase.MAPPING,
     ):
         self.drone_id = operator.index(drone_id)
@@ -63,12 +65,13 @@ class Drone:
         )
         self.source_dx = sim_map.dx if sim_map is not None else None
         self.source_dy = sim_map.dy if sim_map is not None else None
-        self.gps_sensor = GPSSensor(drone=self)
+        self.gps_sensor = GPSSensor(drone=self, noise=gps_std_noise)
         self.camera_sensor = CameraSensor(
             self,
             oil_spill_map,
             n=camera_n,
             sim_map=sim_map,
+            noise=camera_std_noise,
         )
         self.drone_controller = DroneController(drone=self)
 
@@ -503,4 +506,4 @@ class Drone:
         if mean_width <= 1e-12:
             return False
         return float(np.max(widths) - np.min(widths)) <= tolerance_ratio * mean_width
-    
+

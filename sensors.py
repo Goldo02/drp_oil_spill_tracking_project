@@ -30,8 +30,7 @@ class GPSSensor(Sensor):
     def sense(self):
         """Return the bound drone's real position with additive Gaussian noise."""
         position = np.asarray(self.drone.real_pos, dtype=float)
-        standard_deviation = np.sqrt(self.noise)
-        noise = np.random.normal(loc=0.0, scale=standard_deviation, size=position.shape)
+        noise = np.random.normal(loc=0.0, scale=self.noise, size=position.shape)
         return position + noise
 
 
@@ -87,6 +86,6 @@ class CameraSensor(Sensor):
         self.last_center = (i_center, j_center)
         crop = field[i_start:i_stop, j_start:j_stop]
         noise = np.random.normal(
-            loc=0.0, scale=np.sqrt(self.noise), size=crop.shape
+            loc=0.0, scale=self.noise, size=crop.shape
         )
         return crop + noise
