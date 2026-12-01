@@ -57,6 +57,7 @@ def build_simulation(args):
         sim_map,
         spill,
         dt=args.dt,
+        num_drones=args.num_drones,
         consensus_method=args.consensus_method,
     )
 
@@ -114,6 +115,14 @@ def build_parser():
     )
     parser.add_argument("--dt", type=float, default=1.0)
     parser.add_argument(
+        "--num-drones",
+        "--num_drones",
+        dest="num_drones",
+        type=int,
+        default=5,
+        help="Numero di droni nella simulazione (default: 5).",
+    )
+    parser.add_argument(
         "--consensus-method",
         choices=("uniform", "metropolis"),
         default="metropolis",
@@ -151,6 +160,8 @@ def run(args):
         raise ValueError("dynamic-move must be non-negative")
     if args.dynamic_expand < 0.0:
         raise ValueError("dynamic-expand must be non-negative")
+    if args.num_drones < 0:
+        raise ValueError("num-drones must be non-negative")
     if args.delay < 0.0:
         raise ValueError("delay must be non-negative")
     if args.gif_fps <= 0.0:
