@@ -1,6 +1,8 @@
 """Matplotlib view of the evolving oil-spill field."""
 
 import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 import numpy as np
 from pathlib import Path
 from matplotlib.patches import Circle, Rectangle, FancyArrowPatch
@@ -20,11 +22,13 @@ class Visualizer:
         drones=None,
         comm_radius=4.0,
         show_camera_border_points=True,
+        show_border_comparison=False,
     ):
         self.sim_map = sim_map
         self.drones = list(drones or [])
         self.comm_radius = float(comm_radius)
         self.show_camera_border_points = bool(show_camera_border_points)
+        self.show_border_comparison = bool(show_border_comparison)
         self.interactive = bool(interactive)
         if self.interactive:
             plt.ion()
@@ -105,11 +109,14 @@ class Visualizer:
         self._update_drones()
         self.fig.tight_layout()
         self._create_drone_figure()
+        self._create_border_comparison_figure(initial_field >= 0.6)
         # Figure 3 diagnostics are temporarily disabled.
         # self._create_dfs_figure()
         if self.interactive:
             self.fig.show()
             self.drone_fig.show()
+            if self.show_border_comparison:
+                self.border_comparison_fig.show()
             # self.dfs_fig.show()
         self.fig.canvas.draw_idle()
         self.fig.canvas.flush_events()
@@ -286,6 +293,58 @@ class Visualizer:
             getattr(drone.phase, "value", drone.phase) in ("Coverage", "Patrol")
             for drone in self.drones
         )
+
+    def _create_border_comparison_figure(self, ground_truth_mask):
+        """Show the ground-truth boundary against the fleet's merged border."""
+        if self.interactive and self.show_border_comparison:
+            self.border_comparison_fig, self.border_comparison_ax = plt.subplots(
+                figsize=(8, 8), dpi=80
+            )
+        else:
+            # Keep the recorded comparison out of pyplot's GUI manager. In
+            # interactive mode, plt.pause() can otherwise display every
+            # registered figure even when its Figure.show() was never called.
+            self.border_comparison_fig = Figure(figsize=(8, 8), dpi=80)
+            FigureCanvasAgg(self.border_comparison_fig)
+            self.border_comparison_ax = self.border_comparison_fig.add_subplot(1, 1, 1)
+        ax = self.border_comparison_ax
+        ax.set_xlim(self.sim_map.xlim)
+        ax.set_ylim(self.sim_map.ylim)
+        ax.set_aspect("equal", adjustable="box")
+        ax.set_xlabel("x")
+        ax.set_ylabel("y")
+        ax.set_title("Ground truth e bordo unito dei robot")
+        ax.plot([], [], color="blue", linestyle="--", label="Ground truth")
+        ax.plot([], [], color="blue", linestyle="-", label="Unione bordi robot")
+        ax.legend(loc="upper right")
+        self.ground_truth_contours = None
+        self.robot_union_contours = None
+        self._update_border_comparison(ground_truth_mask)
+        self.border_comparison_fig.tight_layout()
+
+    def _update_border_comparison(self, ground_truth_mask):
+        """Refresh both outlines on the dedicated comparison figure."""
+        if self.ground_truth_contours is not None:
+            self.ground_truth_contours.remove()
+        if self.robot_union_contours is not None:
+            self.robot_union_contours.remove()
+        truth = np.asarray(ground_truth_mask, dtype=float)
+        self.ground_truth_contours = self.border_comparison_ax.contour(
+            self.sim_map.X, self.sim_map.Y, truth,
+            levels=[0.5], colors="blue", linestyles="--", linewidths=1.6,
+        ) if np.min(truth) < 0.5 < np.max(truth) else None
+        if self.drones:
+            union = np.zeros(self.drones[0].get_border_mask().shape, dtype=bool)
+            for drone in self.drones:
+                union |= drone.get_border_mask()
+            robot_map = self.drones[0].sim_map
+            union = union.astype(float)
+            self.robot_union_contours = self.border_comparison_ax.contour(
+                robot_map.X, robot_map.Y, union,
+                levels=[0.5], colors="blue", linestyles="-", linewidths=1.6,
+            ) if np.min(union) < 0.5 < np.max(union) else None
+        else:
+            self.robot_union_contours = None
 
     def _create_dfs_figure(self):
         """Create figure 3 with the masks used by each drone's border DFS."""
@@ -630,7 +689,7 @@ class Visualizer:
             )
             border_scatter.set_offsets(border_points[in_camera])
 
-    def update(self, field, frame, time, drones=None):
+    def update(self, field, frame, time, drones=None, ground_truth_mask=None):
         """Refresh the image and title for the current simulation state."""
         if drones is not None and list(drones) != self.drones:
             self.drones = list(drones)
@@ -700,6 +759,9 @@ class Visualizer:
         self.image.set_data(np.asarray(field).T)
         self.ax.set_title(f"Oil spill evolution — frame {frame}, t={time:.2f}")
         self._update_contours(field)
+        if ground_truth_mask is None:
+            ground_truth_mask = np.asarray(field) >= 0.5
+        self._update_border_comparison(ground_truth_mask)
         self.fig.canvas.draw_idle()
         self.fig.canvas.flush_events()
         if self.interactive:
@@ -714,6 +776,13 @@ class Visualizer:
         """Return the current rendered debugging figure as an RGB image."""
         self.drone_fig.canvas.draw()
         return np.asarray(self.drone_fig.canvas.buffer_rgba())[:, :, :3].copy()
+
+    def capture_border_comparison_frame(self):
+        """Return the rendered ground-truth versus fleet-border view."""
+        self.border_comparison_fig.canvas.draw()
+        return np.asarray(
+            self.border_comparison_fig.canvas.buffer_rgba()
+        )[:, :, :3].copy()
 
     # Figure 3 recording is disabled together with its display.
     # def capture_dfs_frame(self):

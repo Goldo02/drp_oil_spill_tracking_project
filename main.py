@@ -1,19 +1,25 @@
 """Run a visual, drone-free oil-spill evolution simulation."""
 
 import argparse
-import random
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
+from threading import Lock
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
+from tqdm import tqdm
 
 from environment import CircleOilSpill, SimulationMap, SmoothedPolygonOilSpill
 from simulation_engine import SimulationEngine
 
 
+_MATPLOTLIB_LOCK = Lock()
+
+
 def build_simulation(args):
     """Create the spatial domain, spill model, and environment engine."""
-    random.seed(args.seed)
-    np.random.seed(args.seed)
+    rng = np.random.default_rng(args.seed)
     domain = args.domain
     grid_shape = (args.grid_size[0], args.grid_size[0]) if len(args.grid_size) == 1 else tuple(args.grid_size)
     sim_map = SimulationMap(
@@ -24,7 +30,7 @@ def build_simulation(args):
 
     drift_velocity = (0.0, 0.0)
     if args.dynamic_move is not None:
-        angle = np.random.uniform(0.0, 2.0 * np.pi)
+        angle = rng.uniform(0.0, 2.0 * np.pi)
         drift_velocity = args.dynamic_move * np.array(
             [np.cos(angle), np.sin(angle)], dtype=float
         )
@@ -63,6 +69,9 @@ def build_simulation(args):
         consensus_method=args.consensus_method,
         std_gps_noise=args.std_gps_noise,
         std_camera_noise=args.std_camera_noise,
+        camera_size=args.camera_size,
+        map_decay_patrol=args.map_decay,
+        seed=args.seed,
     )
 
 
@@ -119,6 +128,20 @@ def build_parser():
     )
     parser.add_argument("--dt", type=float, default=1.0)
     parser.add_argument(
+        "--camera-size",
+        type=int,
+        default=51,
+        help="Camera crop side length in simulation-grid cells (must be odd; default: 71).",
+    )
+    parser.add_argument(
+        "--map-decay",
+        "--decay",
+        dest="map_decay",
+        type=float,
+        default=0.85,
+        help="Map-memory retention per step during patrol, from 0 to 1 (default: 0.85).",
+    )
+    parser.add_argument(
         "--num-drones",
         "--num_drones",
         dest="num_drones",
@@ -131,8 +154,8 @@ def build_parser():
         "--comm_radius",
         dest="comm_radius",
         type=float,
-        default=5.0,
-        help="Raggio di comunicazione dei droni (default: 5.0).",
+        default=4.5,
+        help="Raggio di comunicazione dei droni (default: 3.0).",
     )
     parser.add_argument(
         "--consensus-method",
@@ -145,7 +168,7 @@ def build_parser():
         "--consensus_rounds",
         dest="consensus_rounds",
         type=int,
-        default=10,
+        default=3,
         help="Numero di round di consenso per ogni step (default: 10).",
     )
     parser.add_argument("--delay", type=float, default=0.00, help="Seconds between displayed frames.")
@@ -153,6 +176,11 @@ def build_parser():
         "--hide-camera-border-points",
         action="store_true",
         help="Hide per-drone camera border points in Figure 1.",
+    )
+    parser.add_argument(
+        "--show-border-comparison",
+        action="store_true",
+        help="Show the ground-truth versus merged robot-border window.",
     )
     parser.add_argument("--headless", action="store_true", help="Run without a window and save the final field.")
     parser.add_argument("--output", default="oil_spill_final.png", help="Headless output image path.")
@@ -168,7 +196,7 @@ def build_parser():
         "--std_gps_noise",
         dest="std_gps_noise",
         type=float,
-        default=0.03,
+        default=0.15,
         help="Deviazione standard del rumore GPS (default: 0.03).",
     )
     parser.add_argument(
@@ -176,7 +204,7 @@ def build_parser():
         "--std_camera_noise",
         dest="std_camera_noise",
         type=float,
-        default=0.03,
+        default=0.15,
         help="Deviazione standard del rumore camera (default: 0.03).",
     )
     parser.add_argument(
@@ -187,12 +215,21 @@ def build_parser():
         default="experiment",
         help="Nome identificativo dell'esperimento (default: experiment).",
     )
+    parser.add_argument(
+        "--multi-seed",
+        action="store_true",
+        help="Esegue in parallelo le simulazioni con seed da 1 a 5.",
+    )
     return parser
 
 
-def run(args):
+def _validate_args(args):
     if args.frames < 0:
         raise ValueError("frames must be non-negative")
+    if args.camera_size < 1 or args.camera_size % 2 == 0:
+        raise ValueError("camera-size must be a positive odd integer")
+    if not np.isfinite(args.map_decay) or not 0.0 <= args.map_decay <= 1.0:
+        raise ValueError("map-decay must be a finite number between 0 and 1")
     if len(args.grid_size) not in (1, 2):
         raise ValueError("grid-size must contain one value N or two values NX NY")
     nx, ny = (args.grid_size[0],) * 2 if len(args.grid_size) == 1 else args.grid_size
@@ -223,53 +260,107 @@ def run(args):
     if not args.experiment_name.strip():
         raise ValueError("experiment-name must not be empty")
 
-    if args.headless:
-        import matplotlib
 
-        matplotlib.use("Agg")
-
+def _run_single(args, output_dir=None, render=True, collect_metrics=True):
+    """Run one seed and save all artifacts to its own directory."""
     sim_map, spill, engine = build_simulation(args)
+    from experiment_logger import ExperimentLogger
+
+    experiment_logger = ExperimentLogger(
+        args.experiment_name, vars(args), output_dir=output_dir
+    )
+    if collect_metrics:
+        experiment_logger.record_frame(engine, frame=0)
+
+    if not render:
+        progress = tqdm(
+            range(args.frames),
+            desc=f"Seed {args.seed}",
+            unit="frame",
+            position=args.seed if args.multi_seed else 0,
+            leave=not args.multi_seed,
+        )
+        for _ in progress:
+            engine.step()
+            experiment_logger.record_frame(engine)
+        return experiment_logger
+
     from visualization import Visualizer
     import matplotlib.pyplot as plt
 
-    visualizer = Visualizer(
-        sim_map,
-        engine.world_field,
-        interactive=not args.headless,
-        drones=engine.drones,
-        comm_radius=engine.comm_radius,
-        show_camera_border_points=not args.hide_camera_border_points,
+    with _MATPLOTLIB_LOCK:
+        visualizer = Visualizer(
+            sim_map,
+            engine.world_field,
+            interactive=not args.headless,
+            drones=engine.drones,
+            comm_radius=engine.comm_radius,
+            show_camera_border_points=not args.hide_camera_border_points,
+            show_border_comparison=args.show_border_comparison,
+        )
+        frames = [visualizer.capture_frame()]
+        drone_frames = [visualizer.capture_drone_frame()]
+        border_comparison_frames = [visualizer.capture_border_comparison_frame()]
+    frame_progress = (
+        tqdm(range(args.frames), desc=f"Seed {args.seed}", unit="frame")
+        if collect_metrics else range(args.frames)
     )
-    frames = [visualizer.capture_frame()]
-    drone_frames = [visualizer.capture_drone_frame()]
-    for _ in range(args.frames):
+    for _ in frame_progress:
         if not args.headless and not visualizer.is_open(visualizer.fig):
             break
         field = engine.step()
-        visualizer.update(field, engine.frame, engine.time)
-        if engine.frame % args.gif_stride == 0:
-            frames.append(visualizer.capture_frame())
-            drone_frames.append(visualizer.capture_drone_frame())
-        if args.delay:
-            if not args.headless:
-                plt.pause(args.delay)
+        if collect_metrics:
+            experiment_logger.record_frame(engine)
+        with _MATPLOTLIB_LOCK:
+            visualizer.update(
+                field, engine.frame, engine.time,
+                ground_truth_mask=spill.get_mask(threshold=0.6),
+            )
+            if engine.frame % args.gif_stride == 0:
+                frames.append(visualizer.capture_frame())
+                drone_frames.append(visualizer.capture_drone_frame())
+                border_comparison_frames.append(
+                    visualizer.capture_border_comparison_frame()
+                )
+        if args.delay and not args.headless:
+            plt.pause(args.delay)
 
     if engine.frame % args.gif_stride != 0:
-        frames.append(visualizer.capture_frame())
-        drone_frames.append(visualizer.capture_drone_frame())
+        with _MATPLOTLIB_LOCK:
+            frames.append(visualizer.capture_frame())
+            drone_frames.append(visualizer.capture_drone_frame())
+            border_comparison_frames.append(
+                visualizer.capture_border_comparison_frame()
+            )
     if args.headless:
-        visualizer.fig.savefig(args.output, dpi=160, bbox_inches="tight")
-        print(f"Saved final oil field to {args.output}")
+        final_image = experiment_logger.output_dir / Path(args.output).name
+        with _MATPLOTLIB_LOCK:
+            visualizer.fig.savefig(final_image, dpi=160, bbox_inches="tight")
+        print(f"Saved final oil field to {final_image}")
 
-    gif_path = Visualizer.save_gif(frames, args.gif_output, fps=args.gif_fps)
+    gif_path = experiment_logger.output_dir / Path(args.gif_output).name
+    with _MATPLOTLIB_LOCK:
+        gif_path = Visualizer.save_gif(frames, gif_path, fps=args.gif_fps)
     print(f"Saved simulation GIF to {gif_path}")
-    debug_path = Path(args.gif_output).with_name(
+
+    debug_path = experiment_logger.output_dir / (
         f"{Path(args.gif_output).stem}_debug{Path(args.gif_output).suffix}"
     )
-    debug_gif_path = Visualizer.save_gif(
-        drone_frames, debug_path, fps=args.gif_fps
-    )
+    with _MATPLOTLIB_LOCK:
+        debug_gif_path = Visualizer.save_gif(
+            drone_frames, debug_path, fps=args.gif_fps
+        )
     print(f"Saved drone debugging GIF to {debug_gif_path}")
+
+    comparison_path = experiment_logger.output_dir / (
+        f"{Path(args.gif_output).stem}_ground_truth_vs_robots{Path(args.gif_output).suffix}"
+    )
+    with _MATPLOTLIB_LOCK:
+        comparison_gif = Visualizer.save_gif(
+            border_comparison_frames, comparison_path, fps=args.gif_fps
+        )
+    print(f"Saved ground-truth and robot-border GIF to {comparison_gif}")
+
     # Figure 3 GIF recording is temporarily disabled.
     # dfs_debug_path = Path(args.gif_output).with_name(
     #     f"{Path(args.gif_output).stem}_figure3_debug{Path(args.gif_output).suffix}"
@@ -278,7 +369,85 @@ def run(args):
     #     dfs_frames, dfs_debug_path, fps=args.gif_fps
     # )
     # print(f"Saved Figure 3 debugging GIF to {dfs_debug_gif_path}")
-    visualizer.close(interactive=not args.headless)
+    with _MATPLOTLIB_LOCK:
+        if args.headless:
+            plt.close(visualizer.fig)
+            plt.close(visualizer.drone_fig)
+            plt.close(visualizer.border_comparison_fig)
+        else:
+            visualizer.close(interactive=True)
+
+    if collect_metrics:
+        with _MATPLOTLIB_LOCK:
+            experiment_dir = experiment_logger.finalize()
+        print(f"Saved experiment results to {experiment_dir}")
+    return experiment_logger
+
+
+def run(args):
+    _validate_args(args)
+    if not args.multi_seed:
+        _run_single(args)
+        return
+
+    experiment_dir = Path("tmp_output") / args.experiment_name.strip()
+    experiment_dir.mkdir(parents=True, exist_ok=True)
+
+    available_cpus = os.cpu_count() or 1
+    max_workers = max(1, min(8, available_cpus - 2))
+    max_workers = min(max_workers, 5)
+    print(f"Running seeds 1-5 with up to {max_workers} worker threads")
+
+    import matplotlib
+
+    matplotlib.use("Agg")
+    # Import pyplot before starting workers. Workers collect simulation data
+    # only; all Matplotlib rendering is performed below on the main thread.
+    from experiment_logger import ExperimentLogger  # noqa: F401
+
+    failures = []
+    completed = []
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = {}
+        for seed in range(1, 6):
+            seed_args = SimpleNamespace(**vars(args))
+            seed_args.seed = seed
+            seed_args.headless = True
+            seed_dir = experiment_dir / str(seed)
+            seed_dir.mkdir(parents=True, exist_ok=True)
+            futures[executor.submit(
+                _run_single, seed_args, seed_dir, False, True
+            )] = (seed, seed_args, seed_dir)
+
+        with tqdm(total=10, desc="Simulazioni", unit="seed") as progress:
+            for future in as_completed(futures):
+                seed, seed_args, seed_dir = futures[future]
+                try:
+                    logger = future.result()
+                    completed.append((seed_args, seed_dir, logger))
+                except Exception as exc:
+                    failures.append((seed, exc))
+                    tqdm.write(f"Seed {seed} failed: {exc}")
+                finally:
+                    progress.update(1)
+
+            progress.total = 5 + len(completed)
+            progress.refresh()
+            for seed_args, seed_dir, logger in sorted(completed, key=lambda row: row[0].seed):
+                seed = seed_args.seed
+                try:
+                    _run_single(seed_args, seed_dir, render=True, collect_metrics=False)
+                    logger.finalize()
+                    tqdm.write(f"Seed {seed} results saved to {seed_dir}")
+                except Exception as exc:
+                    failures.append((seed, exc))
+                    tqdm.write(f"Seed {seed} failed while rendering: {exc}")
+                finally:
+                    progress.update(1)
+
+    if failures:
+        failed_seeds = ", ".join(str(seed) for seed, _ in sorted(failures))
+        raise RuntimeError(f"Simulation failed for seed(s): {failed_seeds}") from failures[0][1]
 
 
 def main():

@@ -38,6 +38,7 @@ class Drone:
         gps_std_noise=0.03,
         camera_std_noise=0.03,
         phase=DronePhase.MAPPING,
+        rng=None,
     ):
         self.drone_id = operator.index(drone_id)
         self.real_pos = real_pos
@@ -65,13 +66,14 @@ class Drone:
         )
         self.source_dx = sim_map.dx if sim_map is not None else None
         self.source_dy = sim_map.dy if sim_map is not None else None
-        self.gps_sensor = GPSSensor(drone=self, noise=gps_std_noise)
+        self.gps_sensor = GPSSensor(drone=self, noise=gps_std_noise, rng=rng)
         self.camera_sensor = CameraSensor(
             self,
             oil_spill_map,
             n=camera_n,
             sim_map=sim_map,
             noise=camera_std_noise,
+            rng=rng,
         )
         self.drone_controller = DroneController(drone=self)
 

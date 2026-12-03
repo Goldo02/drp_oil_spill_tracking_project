@@ -1,0 +1,140 @@
+Phase frames:
+Mapping: 0
+Coverage: 60
+Patrol: 97
+
+Final metrics:
+Symmetric Mean Contour Distance: 0.1505501123
+Intersection over Union: 0.8783191797
+Consensus Disagreement: 0.2477672888
+Coverage Equidistance Std: 0.0367818262
+Patrol Gap Equidistance Error: 0.4601808076
+Patrol Gap Equidistance Error Mean During Patrol: 0.4569661439
+
+Time histories:
+frame=0 chamfer=nan iou=0 disagreement=0 coverage_equidistance=0 patrol_equidistance=0
+frame=1 chamfer=nan iou=0 disagreement=2.867144131 coverage_equidistance=0 patrol_equidistance=0
+frame=2 chamfer=nan iou=0 disagreement=2.587632915 coverage_equidistance=0 patrol_equidistance=0
+frame=3 chamfer=nan iou=0 disagreement=2.713545499 coverage_equidistance=0 patrol_equidistance=0
+frame=4 chamfer=1.470284104 iou=0.0004340277778 disagreement=2.915751884 coverage_equidistance=0 patrol_equidistance=0
+frame=5 chamfer=1.453495346 iou=0.0008628954938 disagreement=2.809813031 coverage_equidistance=0 patrol_equidistance=0
+frame=6 chamfer=1.286289644 iou=0.004084152538 disagreement=3.477310087 coverage_equidistance=0 patrol_equidistance=0
+frame=7 chamfer=1.270644013 iou=0.007452127158 disagreement=3.797345579 coverage_equidistance=0 patrol_equidistance=0
+frame=8 chamfer=1.173919317 iou=0.01506836573 disagreement=4.852805351 coverage_equidistance=0 patrol_equidistance=0
+frame=9 chamfer=1.065608513 iou=0.03917763918 disagreement=6.154807337 coverage_equidistance=0 patrol_equidistance=0
+frame=10 chamfer=1.021540613 iou=0.06204699691 disagreement=6.940109152 coverage_equidistance=0 patrol_equidistance=0
+frame=11 chamfer=1.028488866 iou=0.06585510961 disagreement=7.186814938 coverage_equidistance=0 patrol_equidistance=0
+frame=12 chamfer=0.9292944599 iou=0.1399160047 disagreement=9.617929451 coverage_equidistance=0 patrol_equidistance=0
+frame=13 chamfer=0.9285522759 iou=0.1507284528 disagreement=10.03851383 coverage_equidistance=0 patrol_equidistance=0
+frame=14 chamfer=0.9245279635 iou=0.1531576107 disagreement=10.24029179 coverage_equidistance=0 patrol_equidistance=0
+frame=15 chamfer=0.9253170327 iou=0.1570100938 disagreement=10.66748456 coverage_equidistance=0 patrol_equidistance=0
+frame=16 chamfer=0.9221441403 iou=0.162247864 disagreement=11.00377981 coverage_equidistance=0 patrol_equidistance=0
+frame=17 chamfer=0.7962099727 iou=0.2281638369 disagreement=12.86314179 coverage_equidistance=0 patrol_equidistance=0
+frame=18 chamfer=0.8100516731 iou=0.2273633998 disagreement=12.99922781 coverage_equidistance=0 patrol_equidistance=0
+frame=19 chamfer=0.8034107649 iou=0.2362269369 disagreement=13.30065186 coverage_equidistance=0 patrol_equidistance=0
+frame=20 chamfer=0.8006166192 iou=0.2489386993 disagreement=13.96523472 coverage_equidistance=0 patrol_equidistance=0
+frame=21 chamfer=0.736894655 iou=0.303182437 disagreement=15.10253379 coverage_equidistance=0 patrol_equidistance=0
+frame=22 chamfer=0.7279711219 iou=0.3032271762 disagreement=14.9974682 coverage_equidistance=0 patrol_equidistance=0
+frame=23 chamfer=0.7146251583 iou=0.312033405 disagreement=15.26360018 coverage_equidistance=0 patrol_equidistance=0
+frame=24 chamfer=0.7252940756 iou=0.3111259161 disagreement=15.45266066 coverage_equidistance=0 patrol_equidistance=0
+frame=25 chamfer=0.7151339754 iou=0.3226730905 disagreement=15.67665898 coverage_equidistance=0 patrol_equidistance=0
+frame=26 chamfer=0.7124474619 iou=0.3214819737 disagreement=15.54706195 coverage_equidistance=0 patrol_equidistance=0
+frame=27 chamfer=0.7167385919 iou=0.3181892801 disagreement=15.74057331 coverage_equidistance=0 patrol_equidistance=0
+frame=28 chamfer=0.726095273 iou=0.31548687 disagreement=15.87374055 coverage_equidistance=0 patrol_equidistance=0
+frame=29 chamfer=0.6974217151 iou=0.3366476699 disagreement=0.2101995719 coverage_equidistance=0 patrol_equidistance=0
+frame=30 chamfer=0.5338261104 iou=0.365207974 disagreement=0.2396932264 coverage_equidistance=0 patrol_equidistance=0
+frame=31 chamfer=0.5341159989 iou=0.3723361801 disagreement=0.2867515163 coverage_equidistance=0 patrol_equidistance=0
+frame=32 chamfer=0.386293464 iou=0.4268887567 disagreement=0.0864726192 coverage_equidistance=0 patrol_equidistance=0
+frame=33 chamfer=0.3888885764 iou=0.4347058131 disagreement=0.09900199085 coverage_equidistance=0 patrol_equidistance=0
+frame=34 chamfer=0.366260053 iou=0.5267769824 disagreement=0.1068472365 coverage_equidistance=0 patrol_equidistance=0
+frame=35 chamfer=0.3708983071 iou=0.5316951982 disagreement=0.1039025706 coverage_equidistance=0 patrol_equidistance=0
+frame=36 chamfer=0.362820449 iou=0.5509597188 disagreement=0.1020065729 coverage_equidistance=0 patrol_equidistance=0
+frame=37 chamfer=0.3565962651 iou=0.5736350713 disagreement=0.1209425932 coverage_equidistance=0 patrol_equidistance=0
+frame=38 chamfer=0.3207829261 iou=0.6235689208 disagreement=0.01960069701 coverage_equidistance=0 patrol_equidistance=0
+frame=39 chamfer=0.3160425072 iou=0.6456624126 disagreement=0.0172035566 coverage_equidistance=0 patrol_equidistance=0
+frame=40 chamfer=0.300140141 iou=0.666036666 disagreement=3.497510454e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=41 chamfer=0.3022430618 iou=0.6685823755 disagreement=3.498090749e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=42 chamfer=0.2460783693 iou=0.7257721179 disagreement=3.734574072e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=43 chamfer=0.244857719 iou=0.7272592097 disagreement=3.708475273e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=44 chamfer=0.2254796303 iou=0.7458040665 disagreement=3.805453689e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=45 chamfer=0.2134147807 iou=0.7625355813 disagreement=3.877244909e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=46 chamfer=0.2004055912 iou=0.7760685001 disagreement=3.797696338e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=47 chamfer=0.1887958024 iou=0.7866474717 disagreement=3.951061162e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=48 chamfer=0.1773506161 iou=0.8022513802 disagreement=3.968841774e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=49 chamfer=0.1791659424 iou=0.8024722232 disagreement=4.030052282e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=50 chamfer=0.1686569529 iou=0.8160618089 disagreement=4.062208033e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=51 chamfer=0.1424951848 iou=0.8494007662 disagreement=4.233818561e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=52 chamfer=0.1267814679 iou=0.8739322944 disagreement=4.249893867e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=53 chamfer=0.1255144127 iou=0.8752044545 disagreement=4.242955404e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=54 chamfer=0.127369233 iou=0.8743370194 disagreement=4.163345086e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=55 chamfer=0.1103243148 iou=0.8891946747 disagreement=4.31371424e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=56 chamfer=0.08908861117 iou=0.9111080814 disagreement=4.268388594e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=57 chamfer=0.08743476805 iou=0.9143432986 disagreement=4.345863388e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=58 chamfer=0.0894021986 iou=0.9118650873 disagreement=4.347510425e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=59 chamfer=0.09164457818 iou=0.9109132894 disagreement=4.275857781e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=60 chamfer=0.09542853907 iou=0.9065342984 disagreement=4.35970447e-15 coverage_equidistance=0 patrol_equidistance=0
+frame=61 chamfer=0.09995167147 iou=0.9036455746 disagreement=4.263141168e-15 coverage_equidistance=4.458687213 patrol_equidistance=7.663174742
+frame=62 chamfer=0.1088727243 iou=0.8969453166 disagreement=4.321340888e-15 coverage_equidistance=4.48014134 patrol_equidistance=8.081767671
+frame=63 chamfer=0.110613257 iou=0.8951329163 disagreement=4.335155786e-15 coverage_equidistance=4.469653328 patrol_equidistance=7.792983833
+frame=64 chamfer=0.1152954418 iou=0.8911718953 disagreement=4.276358229e-15 coverage_equidistance=3.72832103 patrol_equidistance=5.657024238
+frame=65 chamfer=0.1175856832 iou=0.8881911571 disagreement=4.324523814e-15 coverage_equidistance=3.653957853 patrol_equidistance=5.391436359
+frame=66 chamfer=0.1206617654 iou=0.8854363946 disagreement=4.327373004e-15 coverage_equidistance=3.597166266 patrol_equidistance=5.223436359
+frame=67 chamfer=0.1219775435 iou=0.8842895957 disagreement=4.329756841e-15 coverage_equidistance=3.373995574 patrol_equidistance=5.0042404
+frame=68 chamfer=0.1306150978 iou=0.8788080943 disagreement=4.34917307e-15 coverage_equidistance=2.824155866 patrol_equidistance=4.138471714
+frame=69 chamfer=0.1341566288 iou=0.8757901391 disagreement=4.322082504e-15 coverage_equidistance=2.545600007 patrol_equidistance=3.637285856
+frame=70 chamfer=0.1406388598 iou=0.8705456833 disagreement=4.315774282e-15 coverage_equidistance=2.255386551 patrol_equidistance=3.327295957
+frame=71 chamfer=0.1459695436 iou=0.8666750086 disagreement=4.295221629e-15 coverage_equidistance=2.219504948 patrol_equidistance=3.347094947
+frame=72 chamfer=0.1532455938 iou=0.861919101 disagreement=4.280017836e-15 coverage_equidistance=1.932578973 patrol_equidistance=2.957909089
+frame=73 chamfer=0.1554173824 iou=0.8595439659 disagreement=4.257288007e-15 coverage_equidistance=1.847583156 patrol_equidistance=2.752301008
+frame=74 chamfer=0.1601357428 iou=0.8565895047 disagreement=0.04510682176 coverage_equidistance=1.786137339 patrol_equidistance=2.597306058
+frame=75 chamfer=0.1668115238 iou=0.8512684312 disagreement=0.02775616207 coverage_equidistance=1.514734199 patrol_equidistance=2.22452222
+frame=76 chamfer=0.1702938517 iou=0.8478247679 disagreement=0.03542125068 coverage_equidistance=1.315510944 patrol_equidistance=2.02032121
+frame=77 chamfer=0.1751959071 iou=0.8458814985 disagreement=0.1949307518 coverage_equidistance=1.062889838 patrol_equidistance=1.558733332
+frame=78 chamfer=0.1746067337 iou=0.8450993417 disagreement=0.1867228581 coverage_equidistance=1.146542985 patrol_equidistance=1.639336362
+frame=79 chamfer=0.1812153034 iou=0.8418759764 disagreement=0.2105022414 coverage_equidistance=0.8538773623 patrol_equidistance=1.287758585
+frame=80 chamfer=0.1862454116 iou=0.8391206819 disagreement=0.1593510804 coverage_equidistance=0.7193483472 patrol_equidistance=0.9483616152
+frame=81 chamfer=0.1905528587 iou=0.8367857143 disagreement=0.2368446575 coverage_equidistance=0.5727906887 patrol_equidistance=0.755175757
+frame=82 chamfer=0.1936526847 iou=0.8346916397 disagreement=0.1752998009 coverage_equidistance=0.5268087297 patrol_equidistance=0.6875777772
+frame=83 chamfer=0.199563601 iou=0.8307112132 disagreement=0.1893729889 coverage_equidistance=0.3055421124 patrol_equidistance=0.5189949494
+frame=84 chamfer=0.2028113663 iou=0.8284909315 disagreement=0.1296167457 coverage_equidistance=0.1421029203 patrol_equidistance=0.2027939392
+frame=85 chamfer=0.2099321299 iou=0.8247985519 disagreement=0.160442793 coverage_equidistance=0.1880560364 patrol_equidistance=0.6315777772
+frame=86 chamfer=0.214170296 iou=0.8219428638 disagreement=0.1211204321 coverage_equidistance=0.23247309 patrol_equidistance=0.7837585848
+frame=87 chamfer=0.2177430375 iou=0.8188072731 disagreement=0.1330511549 coverage_equidistance=0.2842688258 patrol_equidistance=0.5263717165
+frame=88 chamfer=0.2213785583 iou=0.8164720768 disagreement=0.1497045365 coverage_equidistance=0.1533715663 patrol_equidistance=0.5073969696
+frame=89 chamfer=0.2279830143 iou=0.8128095743 disagreement=0.1089820799 coverage_equidistance=0.2238720423 patrol_equidistance=0.4349949494
+frame=90 chamfer=0.2314268229 iou=0.8106775361 disagreement=0.1102827685 coverage_equidistance=0.1380425836 patrol_equidistance=0.3235777772
+frame=91 chamfer=0.2361175603 iou=0.8083494154 disagreement=0.1505568617 coverage_equidistance=0.161949436 patrol_equidistance=0.6227939392
+frame=92 chamfer=0.240153511 iou=0.8057745007 disagreement=0.1176800041 coverage_equidistance=0.1311103547 patrol_equidistance=0.3399797975
+frame=93 chamfer=0.2432675172 iou=0.8032570175 disagreement=0.1160524816 coverage_equidistance=0.1395080601 patrol_equidistance=0.4335878785
+frame=94 chamfer=0.2485966746 iou=0.8003805473 disagreement=0.08574573336 coverage_equidistance=0.1701173451 patrol_equidistance=0.5175878785
+frame=95 chamfer=0.2539047628 iou=0.7972442589 disagreement=0.09388639789 coverage_equidistance=0.09942865538 patrol_equidistance=0.4494070709
+frame=96 chamfer=0.2565509568 iou=0.7953393001 disagreement=0.1014555364 coverage_equidistance=0.1096362531 patrol_equidistance=0.1940101013
+frame=97 chamfer=0.2588970795 iou=0.7932851468 disagreement=0.0992958615 coverage_equidistance=0.0367818262 patrol_equidistance=0.1380101013
+frame=98 chamfer=0.2627399562 iou=0.7909784338 disagreement=0.08397215883 coverage_equidistance=0.0367818262 patrol_equidistance=0.2191959595
+frame=99 chamfer=0.2663731972 iou=0.7883644107 disagreement=0.08572301506 coverage_equidistance=0.0367818262 patrol_equidistance=0.5243818177
+frame=100 chamfer=0.2703122548 iou=0.787746885 disagreement=0.1076898825 coverage_equidistance=0.0367818262 patrol_equidistance=0.5741707063
+frame=101 chamfer=0.2733240996 iou=0.7854802459 disagreement=0.1336067216 coverage_equidistance=0.0367818262 patrol_equidistance=0.2627737367
+frame=102 chamfer=0.2759194632 iou=0.782605178 disagreement=0.1708429555 coverage_equidistance=0.0367818262 patrol_equidistance=0.3195979797
+frame=103 chamfer=0.2778044387 iou=0.7826845638 disagreement=0.1465216742 coverage_equidistance=0.0367818262 patrol_equidistance=1.087537372
+frame=104 chamfer=0.2802046098 iou=0.7811306647 disagreement=0.2140649768 coverage_equidistance=0.0367818262 patrol_equidistance=0.2785929291
+frame=105 chamfer=0.2765042116 iou=0.7817838327 disagreement=0.1961980741 coverage_equidistance=0.0367818262 patrol_equidistance=0.8815878785
+frame=106 chamfer=0.2799364162 iou=0.7814890295 disagreement=0.2438256034 coverage_equidistance=0.0367818262 patrol_equidistance=0.550391919
+frame=107 chamfer=0.282023522 iou=0.7826316345 disagreement=0.3036454312 coverage_equidistance=0.0367818262 patrol_equidistance=0.2075979797
+frame=108 chamfer=0.2850238444 iou=0.7835764026 disagreement=0.3854205587 coverage_equidistance=0.0367818262 patrol_equidistance=0.5427737367
+frame=109 chamfer=0.2856225294 iou=0.7822397452 disagreement=0.2718982133 coverage_equidistance=0.0367818262 patrol_equidistance=0.2814070709
+frame=110 chamfer=0.2832351909 iou=0.7880010411 disagreement=0.3026498404 coverage_equidistance=0.0367818262 patrol_equidistance=0.1869747468
+frame=111 chamfer=0.272173412 iou=0.7905484096 disagreement=0.2812333423 coverage_equidistance=0.0367818262 patrol_equidistance=0.5065727266
+frame=112 chamfer=0.2700381442 iou=0.7946550524 disagreement=0.2304349201 coverage_equidistance=0.0367818262 patrol_equidistance=0.6457484835
+frame=113 chamfer=0.261988228 iou=0.8036030487 disagreement=0.480654824 coverage_equidistance=0.0367818262 patrol_equidistance=0.4972060608
+frame=114 chamfer=0.2425555305 iou=0.8122255132 disagreement=0.4082118352 coverage_equidistance=0.0367818262 patrol_equidistance=0.6657888886
+frame=115 chamfer=0.2335282264 iou=0.818623956 disagreement=0.308436362 coverage_equidistance=0.0367818262 patrol_equidistance=0.3311959595
+frame=116 chamfer=0.2297687683 iou=0.8221490117 disagreement=0.2517863981 coverage_equidistance=0.0367818262 patrol_equidistance=0.5633969696
+frame=117 chamfer=0.2145123215 iou=0.8314109374 disagreement=0.2905897138 coverage_equidistance=0.0367818262 patrol_equidistance=0.4180101013
+frame=118 chamfer=0.2055114696 iou=0.8380221439 disagreement=0.3106084538 coverage_equidistance=0.0367818262 patrol_equidistance=0.4861909089
+frame=119 chamfer=0.2003720769 iou=0.8411408859 disagreement=0.233567336 coverage_equidistance=0.0367818262 patrol_equidistance=0.4692060608
+frame=120 chamfer=0.1930144233 iou=0.8449525796 disagreement=0.2582860857 coverage_equidistance=0.0367818262 patrol_equidistance=0.372783838
+frame=121 chamfer=0.181135396 iou=0.8541506771 disagreement=0.3073314964 coverage_equidistance=0.0367818262 patrol_equidistance=0.3195979797
+frame=122 chamfer=0.1765206128 iou=0.8588684827 disagreement=0.2630488889 coverage_equidistance=0.0367818262 patrol_equidistance=0.6219696962
+frame=123 chamfer=0.1637778771 iou=0.8672696883 disagreement=0.3490071128 coverage_equidistance=0.0367818262 patrol_equidistance=0.3427939392
+frame=124 chamfer=0.1534284056 iou=0.8740978939 disagreement=0.3165142041 coverage_equidistance=0.0367818262 patrol_equidistance=0.4963818177
+frame=125 chamfer=0.1505501123 iou=0.8783191797 disagreement=0.2477672888 coverage_equidistance=0.0367818262 patrol_equidistance=0.4601808076

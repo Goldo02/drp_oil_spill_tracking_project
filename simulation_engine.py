@@ -18,8 +18,11 @@ class SimulationEngine:
         comm_radius=5.0,
         std_gps_noise=0.03,
         std_camera_noise=0.03,
+        camera_size=121,
+        map_decay_patrol=0.90,
         consensus_rounds=10,
         consensus_method="metropolis",
+        seed=None,
     ):
         self.sim_map = sim_map
         self.oil_spill = oil_spill
@@ -28,6 +31,7 @@ class SimulationEngine:
             raise ValueError("dt must be a finite positive number")
         self.frame = 0
         self.time = 0.0
+        self.rng = np.random.default_rng(seed)
         self.world_field = self._sample_field()
         comm_radius = float(comm_radius)
         if not np.isfinite(comm_radius) or comm_radius < 0:
@@ -52,6 +56,17 @@ class SimulationEngine:
         self.consensus_method = consensus_method
         self.std_gps_noise = std_gps_noise
         self.std_camera_noise = std_camera_noise
+        try:
+            camera_size = operator.index(camera_size)
+        except TypeError as exc:
+            raise TypeError("camera_size must be a positive odd integer") from exc
+        if isinstance(camera_size, bool) or camera_size < 1 or camera_size % 2 == 0:
+            raise ValueError("camera_size must be a positive odd integer")
+        map_decay_patrol = float(map_decay_patrol)
+        if not np.isfinite(map_decay_patrol) or not 0.0 <= map_decay_patrol <= 1.0:
+            raise ValueError("map_decay_patrol must be finite and between 0 and 1")
+        self.camera_size = camera_size
+        self.map_decay_patrol = map_decay_patrol
         self.drones = self.initialize_drones(num_drones)
 
     def initialize_drones(self, num_drones=5):
@@ -72,10 +87,10 @@ class SimulationEngine:
         drones = []
         for drone_id in range(num_drones):
             position = (
-                float(np.random.uniform(x_min, x_max)),
-                float(np.random.uniform(y_min, y_max)),
+                float(self.rng.uniform(x_min, x_max)),
+                float(self.rng.uniform(y_min, y_max)),
             )
-            angle = float(np.random.uniform(0.0, 2.0 * np.pi))
+            angle = float(self.rng.uniform(0.0, 2.0 * np.pi))
             pos_vec = (float(np.cos(angle)), float(np.sin(angle)))
             drones.append(
                 Drone(
@@ -86,8 +101,11 @@ class SimulationEngine:
                     sim_map=self.sim_map,
                     gps_std_noise=self.std_gps_noise,
                     camera_std_noise=self.std_camera_noise,
+                    camera_n=(self.camera_size - 1) // 2,
+                    rng=self.rng,
                 )
             )
+            drones[-1].map_decay_patrol = self.map_decay_patrol
         # Controllers use this only to select the single-drone behavior;
         # the multi-drone control laws remain unchanged.
         for drone in drones:

@@ -132,6 +132,10 @@ class DroneController:
         candidates = np.argwhere(border & (neighbor_count == 1))
         if not len(candidates):
             if self.drone.is_border_close(border):
+                from drone import DronePhase
+
+                self.drone.phase = DronePhase.COVERAGE
+                self.initialize_coverage_phase()
                 return np.zeros(2, dtype=float)
             return self._safe_pos_vec()
 
@@ -157,20 +161,25 @@ class DroneController:
                             )
                         )
 
-        if not targets:
-            if self.drone.is_border_close(border):
-                from drone import DronePhase
+        if self.drone.is_border_close(border):
+            from drone import DronePhase
 
-                self.drone.phase = DronePhase.COVERAGE
-                self.initialize_coverage_phase()
-                # La visualizzazione del contorno estratto per ogni drone è
-                # disattivata; il contorno resta disponibile per coverage/patrol.
-                # contour = getattr(self.drone, "coverage_contour", np.empty((0, 2)))
-                # if not getattr(self.drone, "_coverage_contour_shown", False):
-                #     self._plot_ordered_contour(contour)
-                #     self.drone._coverage_contour_shown = True
-                return np.zeros(2, dtype=float)
+            self.drone.phase = DronePhase.COVERAGE
+            self.initialize_coverage_phase()
+            # La visualizzazione del contorno estratto per ogni drone è
+            # disattivata; il contorno resta disponibile per coverage/patrol.
+            # contour = getattr(self.drone, "coverage_contour", np.empty((0, 2)))
+            # if not getattr(self.drone, "_coverage_contour_shown", False):
+            #     self._plot_ordered_contour(contour)
+            #     self.drone._coverage_contour_shown = True
+            return np.zeros(2, dtype=float)
+        # A border endpoint can have no unknown neighboring cells (for
+        # example, when its neighborhood has already been observed). In that
+        # case keep the current heading instead of computing a nearest target
+        # from an empty array.
+        if not targets:
             return self._safe_pos_vec()
+
         target_points = np.asarray(targets, dtype=float)
         distances = np.linalg.norm(target_points - pos_est, axis=1)
         target = target_points[int(np.argmin(distances))]

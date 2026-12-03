@@ -7,10 +7,11 @@ import numpy as np
 class Sensor(ABC):
     """Base class for all sensors."""
 
-    def __init__(self, noise: float = 0.03) -> None:
+    def __init__(self, noise: float = 0.03, rng=None) -> None:
         if noise < 0:
             raise ValueError("noise must be non-negative")
         self.noise = noise
+        self.rng = rng if rng is not None else np.random.default_rng()
 
     @abstractmethod
     def sense(self):
@@ -21,8 +22,8 @@ class Sensor(ABC):
 class GPSSensor(Sensor):
     """GPS sensor that reports a noisy estimate of the real drone position."""
 
-    def __init__(self, drone, noise: float = 0.03) -> None:
-        super().__init__(noise=noise)
+    def __init__(self, drone, noise: float = 0.03, rng=None) -> None:
+        super().__init__(noise=noise, rng=rng)
         if drone is None:
             raise ValueError("drone cannot be None")
         self.drone = drone
@@ -30,15 +31,15 @@ class GPSSensor(Sensor):
     def sense(self):
         """Return the bound drone's real position with additive Gaussian noise."""
         position = np.asarray(self.drone.real_pos, dtype=float)
-        noise = np.random.normal(loc=0.0, scale=self.noise, size=position.shape)
+        noise = self.rng.normal(loc=0.0, scale=self.noise, size=position.shape)
         return position + noise
 
 
 class CameraSensor(Sensor):
     """Camera sensor that returns a noisy square crop of the oil-spill map."""
 
-    def __init__(self, drone, oil_spill_map, n: int, sim_map=None, noise: float = 0.03) -> None:
-        super().__init__(noise=noise)
+    def __init__(self, drone, oil_spill_map, n: int, sim_map=None, noise: float = 0.03, rng=None) -> None:
+        super().__init__(noise=noise, rng=rng)
         if drone is None:
             raise ValueError("drone cannot be None")
         if oil_spill_map is None:
@@ -85,7 +86,7 @@ class CameraSensor(Sensor):
         self.last_bounds = (i_start, i_stop, j_start, j_stop)
         self.last_center = (i_center, j_center)
         crop = field[i_start:i_stop, j_start:j_stop]
-        noise = np.random.normal(
+        noise = self.rng.normal(
             loc=0.0, scale=self.noise, size=crop.shape
         )
         return crop + noise
