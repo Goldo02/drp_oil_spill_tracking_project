@@ -82,7 +82,7 @@ def build_parser():
     parser.add_argument(
         "--visualize",
         action="store_true",
-        help="Accepted for compatibility; interactive visualization is the default.",
+        help="Mostra l'interfaccia grafica interattiva (default: nessuna UI).",
     )
     parser.add_argument("--oil-shape", choices=("circle", "smoothed_polygon"), default="smoothed_polygon")
     parser.add_argument("--frames", type=int, default=500, help="Number of simulation steps.")
@@ -131,7 +131,7 @@ def build_parser():
         "--camera-size",
         type=int,
         default=51,
-        help="Camera crop side length in simulation-grid cells (must be odd; default: 71).",
+        help="Camera crop side length in simulation-grid cells (must be odd; default: 51).",
     )
     parser.add_argument(
         "--map-decay",
@@ -386,6 +386,9 @@ def _run_single(args, output_dir=None, render=True, collect_metrics=True):
 
 def run(args):
     _validate_args(args)
+    if not args.visualize:
+        args.headless = True
+
     if not args.multi_seed:
         _run_single(args)
         return

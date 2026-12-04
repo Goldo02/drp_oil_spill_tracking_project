@@ -106,7 +106,7 @@ class DroneController:
         return self._safe_pos_vec()
 
     def _mapping_control_law_border_frontier_exploration(self):
-        """Move from a mapped border endpoint toward an unknown cell."""
+        """Move from unknown frontier cells adjacent to the mapped border."""
         pos_est = np.asarray(self.drone.estimated_pos, dtype=float)
         if pos_est.shape != (2,) or not np.all(np.isfinite(pos_est)):
             return self._safe_pos_vec()
@@ -120,67 +120,36 @@ class DroneController:
         if not np.any(border):
             return self._safe_pos_vec()
 
-        # Count all eight surrounding cells so diagonal segments of the
-        # rasterized border remain connected.
-        padded = np.pad(border, 1, mode="constant", constant_values=False)
-        neighbor_count = np.zeros(border.shape, dtype=np.uint8)
-        for di in range(3):
-            for dj in range(3):
-                if di == 1 and dj == 1:
-                    continue
-                neighbor_count += padded[di:di + border.shape[0], dj:dj + border.shape[1]]
-        candidates = np.argwhere(border & (neighbor_count == 1))
-        if not len(candidates):
-            if self.drone.is_border_close(border):
-                from drone import DronePhase
-
-                self.drone.phase = DronePhase.COVERAGE
-                self.initialize_coverage_phase()
-                return np.zeros(2, dtype=float)
+        observed = np.asarray(self.drone._map_count, dtype=float) > 1e-12
+        if observed.shape != border.shape:
             return self._safe_pos_vec()
 
-        observed = np.asarray(self.drone._map_count, dtype=float) > 1e-12
-        map_grid = self.drone.sim_map
-        targets = []
-        for i, j in candidates:
-            # A frontier target is an unknown cell directly adjacent to this
-            # border endpoint, in any of the eight directions.
-            for di in (-1, 0, 1):
-                for dj in (-1, 0, 1):
-                    if di == 0 and dj == 0:
-                        continue
-                    ti, tj = int(i + di), int(j + dj)
-                    if (
-                        0 <= ti < border.shape[0]
-                        and 0 <= tj < border.shape[1]
-                        and not observed[ti, tj]
-                    ):
-                        targets.append(
-                            SimulationEngine.discrete_to_continuous(
-                                map_grid, ti, tj
-                            )
-                        )
+        # Count border cells in each target cell's 8-connected neighborhood.
+        padded = np.pad(border, 1, mode="constant", constant_values=False)
+        border_neighbor_count = (
+            padded[:-2, :-2] + padded[:-2, 1:-1] + padded[:-2, 2:] +
+            padded[1:-1, :-2] + padded[1:-1, 2:] +
+            padded[2:, :-2] + padded[2:, 1:-1] + padded[2:, 2:]
+        )
+        frontier = (~observed) & (border_neighbor_count > 0)
 
         if self.drone.is_border_close(border):
             from drone import DronePhase
 
             self.drone.phase = DronePhase.COVERAGE
             self.initialize_coverage_phase()
-            # La visualizzazione del contorno estratto per ogni drone è
-            # disattivata; il contorno resta disponibile per coverage/patrol.
-            # contour = getattr(self.drone, "coverage_contour", np.empty((0, 2)))
-            # if not getattr(self.drone, "_coverage_contour_shown", False):
-            #     self._plot_ordered_contour(contour)
-            #     self.drone._coverage_contour_shown = True
             return np.zeros(2, dtype=float)
-        # A border endpoint can have no unknown neighboring cells (for
-        # example, when its neighborhood has already been observed). In that
-        # case keep the current heading instead of computing a nearest target
-        # from an empty array.
-        if not targets:
+
+        frontier_indices = np.argwhere(frontier)
+        if not len(frontier_indices):
             return self._safe_pos_vec()
 
-        target_points = np.asarray(targets, dtype=float)
+        map_grid = self.drone.sim_map
+        target_points = np.asarray([
+            SimulationEngine.discrete_to_continuous(map_grid, int(ti), int(tj))
+            for ti, tj in frontier_indices
+        ], dtype=float)
+
         distances = np.linalg.norm(target_points - pos_est, axis=1)
         target = target_points[int(np.argmin(distances))]
         return target - pos_est

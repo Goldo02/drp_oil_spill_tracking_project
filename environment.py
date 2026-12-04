@@ -455,3 +455,101 @@ class SmoothedPolygonOilSpill(OilSpill):
 
         self._path = Path(self.boundary, closed=True)
         self._field = self._evaluate_field(self.X, self.Y)
+
+
+def _build_oil_map_cli():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Plot only the oil-spill map.")
+    map_type = parser.add_mutually_exclusive_group(required=True)
+    map_type.add_argument("--circle", action="store_true", help="Use a circular oil spill.")
+    map_type.add_argument("--polygon", action="store_true", help="Use a smoothed-polygon oil spill.")
+
+    parser.add_argument("--domain", nargs=4, type=float, default=(-7.0, 7.0, -7.0, 7.0),
+                        metavar=("X_MIN", "X_MAX", "Y_MIN", "Y_MAX"))
+    parser.add_argument("--grid-size", type=int, default=500)
+    parser.add_argument("--center-x", type=float, default=0.0)
+    parser.add_argument("--center-y", type=float, default=0.0)
+    parser.add_argument("--radius", type=float, default=2.5)
+    parser.add_argument("--sigma", type=float, default=0.5)
+    parser.add_argument("--polygon-vertices", type=int, default=36)
+    parser.add_argument("--smoothness", type=float, default=0.2)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--continuous", action="store_true", help="Use continuous polygon boundary shading.")
+
+    return parser.parse_args()
+
+
+def _plot_only_oil_map(args):
+    import matplotlib.pyplot as plt
+
+    sim_map = SimulationMap(
+        xlim=(args.domain[0], args.domain[1]),
+        ylim=(args.domain[2], args.domain[3]),
+        grid_size=args.grid_size,
+    )
+
+    if args.circle:
+        spill = CircleOilSpill(
+            x0=args.center_x,
+            y0=args.center_y,
+            radius=args.radius,
+            sigma=args.sigma,
+        )
+    else:
+        spill = SmoothedPolygonOilSpill(
+            sim_map.X,
+            sim_map.Y,
+            n_vertices=args.polygon_vertices,
+            r0=args.radius,
+            smoothness=args.smoothness,
+            x0=args.center_x,
+            y0=args.center_y,
+            seed=args.seed,
+            continuous=args.continuous,
+        )
+
+    field = spill.field(sim_map.X, sim_map.Y)
+
+    fig, ax = plt.subplots(figsize=(10, 10), dpi=80)
+    ax.set_xlim(sim_map.xlim)
+    ax.set_ylim(sim_map.ylim)
+    ax.set_aspect("equal", adjustable="box")
+    ax.set_xlabel("x")
+    ax.set_ylabel("y")
+    ax.set_title("Oil spill map" + (" — circle" if args.circle else " — polygon"))
+
+    image = ax.imshow(
+        np.asarray(field).T,
+        extent=(*sim_map.xlim, *sim_map.ylim),
+        origin="lower",
+        cmap="Greys",
+        vmin=0.0,
+        vmax=1.0,
+        interpolation="bilinear",
+    )
+
+    levels = [
+        level for level in (0.2, 0.5, 0.8)
+        if np.min(field) < level < np.max(field)
+    ]
+    if levels:
+        ax.contour(
+            sim_map.X,
+            sim_map.Y,
+            field,
+            levels=levels,
+            colors="#17324d",
+            linewidths=0.8,
+            alpha=0.75,
+        )
+
+    colorbar = fig.colorbar(image, ax=ax, fraction=0.046)
+    colorbar.set_label("Oil concentration")
+
+    plt.tight_layout()
+    plt.show()
+
+
+if __name__ == "__main__":
+    _plot_only_oil_map(_build_oil_map_cli())
