@@ -66,19 +66,25 @@ class ExperimentLogger:
         for drone in engine.drones:
             drone_id = getattr(drone, "drone_id", len(drone_chamfers))
             local_map = np.asarray(drone.grid_map, dtype=float)
-            if local_map.shape == (200, 200):
-                drone_map = getattr(drone, "sim_map", None)
-                if drone_map is not None:
-                    local_estimate = self._project_local_map(
-                        engine, drone_map, local_map > self.threshold
-                    )
-                    drone_chamfers[drone_id] = self._chamfer_distance(
-                        engine.sim_map, gt_field, local_estimate
-                    )
-                    drone_ious[drone_id] = self._iou(
-                        engine.sim_map, gt_field, local_estimate
-                    )
-        iou = self._iou(engine.sim_map, gt_field, estimated_field)
+            drone_map = getattr(drone, "sim_map", None)
+            if local_map.ndim == 2 and drone_map is not None:
+                local_estimate = self._project_local_map(
+                    engine, drone_map, local_map > self.threshold
+                )
+                drone_chamfers[drone_id] = self._chamfer_distance(
+                    engine.sim_map, gt_field, local_estimate
+                )
+                drone_ious[drone_id] = self._iou(
+                    engine.sim_map, gt_field, local_estimate
+                )
+        finite_drone_ious = [
+            value for value in drone_ious.values() if np.isfinite(value)
+        ]
+        iou = (
+            float(np.mean(finite_drone_ious))
+            if finite_drone_ious
+            else float("nan")
+        )
         disagreement = self._consensus_disagreement(engine.drones)
         coverage_error, patrol_error = self._equidistance_errors(engine.drones)
 
@@ -114,7 +120,7 @@ class ExperimentLogger:
         observed_maps = []
         for drone in engine.drones:
             local_map = np.asarray(drone.grid_map, dtype=float)
-            if local_map.shape == (200, 200):
+            if local_map.ndim == 2:
                 local_maps.append(local_map)
                 counts = np.asarray(
                     getattr(drone, "_map_count", np.ones_like(local_map)), dtype=float

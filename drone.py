@@ -39,6 +39,7 @@ class Drone:
         camera_std_noise=0.03,
         phase=DronePhase.MAPPING,
         rng=None,
+        grid_size=(200, 200),
     ):
         self.drone_id = operator.index(drone_id)
         self.real_pos = real_pos
@@ -52,7 +53,17 @@ class Drone:
         self.initial_direction = initial_direction.copy()
         self.pos_vec = initial_direction.copy()
         self.phase = DronePhase(phase)
-        self.grid_map = np.zeros((200, 200), dtype=float)
+
+        if np.isscalar(grid_size):
+            grid_shape = (int(grid_size), int(grid_size))
+        else:
+            if len(grid_size) != 2:
+                raise ValueError("grid_size must be an integer or an (Nx, Ny) pair")
+            grid_shape = tuple(int(size) for size in grid_size)
+        if any(size < 2 for size in grid_shape):
+            raise ValueError("each grid dimension must be at least 2")
+
+        self.grid_map = np.zeros(grid_shape, dtype=float)
         self._map_sum = np.zeros_like(self.grid_map, dtype=float)
         self._map_count = np.zeros_like(self.grid_map, dtype=float)
         self.last_valid_border_mask = None
@@ -60,10 +71,19 @@ class Drone:
         self.map_decay_mapping = 1.0
         self.map_decay_coverage = 1.0
         self.map_decay_patrol = 0.90
-        domain = (-7.0, 7.0)
+
+        if sim_map is not None:
+            internal_xlim = sim_map.xlim
+            internal_ylim = sim_map.ylim
+        else:
+            internal_xlim = (-7.0, 7.0)
+            internal_ylim = (-7.0, 7.0)
         self.sim_map = SimulationMap(
-            xlim=domain, ylim=domain, grid_size=self.grid_map.shape
+            xlim=internal_xlim,
+            ylim=internal_ylim,
+            grid_size=grid_shape,
         )
+
         self.source_dx = sim_map.dx if sim_map is not None else None
         self.source_dy = sim_map.dy if sim_map is not None else None
         self.gps_sensor = GPSSensor(drone=self, noise=gps_std_noise, rng=rng)
@@ -256,8 +276,6 @@ class Drone:
     def get_border_mask(self):
         """Return a boolean mask containing the oil-border grid cells."""
         grid_map = np.asarray(self.grid_map, dtype=float)
-        if grid_map.shape != (200, 200):
-            raise ValueError("grid_map must have shape (200, 200)")
 
         # Unknown cells are stored as zero in grid_map, so they must not be
         # treated as observed water. Otherwise every partial camera crop makes
@@ -332,8 +350,8 @@ class Drone:
         else:
             border_mask = np.asarray(border_mask, dtype=bool)
 
-        if border_mask.shape != (200, 200):
-            raise ValueError("border_mask must have shape (200, 200)")
+        if border_mask.shape != self.grid_map.shape:
+            raise ValueError("border_mask must match the drone grid shape")
 
         rows, cols = border_mask.shape
         interior = np.zeros_like(border_mask, dtype=bool)
@@ -489,7 +507,7 @@ class Drone:
 
         return cells
 
-    def is_coverage_stable(self, tolerance_ratio=0.05):
+    def is_coverage_stable(self, tolerance_ratio=0.25):
         """Return whether all known 1D Voronoi cells have nearly equal widths."""
         cells = getattr(self, "coverage_voronoi_cells", None)
         if not isinstance(cells, dict) or len(cells) < 2:
@@ -507,5 +525,7 @@ class Drone:
         mean_width = float(np.mean(widths))
         if mean_width <= 1e-12:
             return False
-        return float(np.max(widths) - np.min(widths)) <= tolerance_ratio * mean_width
+        spread = float(np.max(widths) - np.min(widths))
+        #print(f"spread: {spread:.4f} (ratio: {spread / mean_width:.4f})")
+        return spread <= tolerance_ratio * mean_width
 

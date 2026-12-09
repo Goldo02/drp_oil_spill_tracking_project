@@ -67,6 +67,7 @@ def build_simulation(args):
         comm_radius=args.comm_radius,
         consensus_rounds=args.consensus_rounds,
         consensus_method=args.consensus_method,
+        drone_grid_size=args.drone_grid_size,
         std_gps_noise=args.std_gps_noise,
         std_camera_noise=args.std_camera_noise,
         camera_size=args.camera_size,
@@ -220,6 +221,16 @@ def build_parser():
         action="store_true",
         help="Esegue in parallelo le simulazioni con seed da 1 a 5.",
     )
+    parser.add_argument(
+        "--drone-grid-size",
+        "--drone_grid_size",
+        dest="drone_grid_size",
+        type=int,
+        nargs="+",
+        default=[100],
+        metavar="N",
+        help="Internal grid size of each drone: one value for N×N or two values NX NY (default: 200).",
+    )
     return parser
 
 
@@ -259,10 +270,22 @@ def _validate_args(args):
         raise ValueError("std-camera-noise must be a finite non-negative number")
     if not args.experiment_name.strip():
         raise ValueError("experiment-name must not be empty")
+    if len(args.drone_grid_size) not in (1, 2):
+        raise ValueError("drone-grid-size must contain one value N or two values NX NY")
+    drone_nx, drone_ny = (
+        (args.drone_grid_size[0],) * 2
+        if len(args.drone_grid_size) == 1
+        else args.drone_grid_size
+    )
+    if drone_nx < 2 or drone_ny < 2:
+        raise ValueError("each drone grid dimension must be at least 2")
 
 
 def _run_single(args, output_dir=None, render=True, collect_metrics=True):
     """Run one seed and save all artifacts to its own directory."""
+    if output_dir is None:
+        output_dir = Path("tmp_output") / args.experiment_name.strip() / str(args.seed)
+
     sim_map, spill, engine = build_simulation(args)
     from experiment_logger import ExperimentLogger
 

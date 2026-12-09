@@ -22,6 +22,7 @@ class SimulationEngine:
         map_decay_patrol=0.90,
         consensus_rounds=10,
         consensus_method="metropolis",
+        drone_grid_size=(200, 200),
         seed=None,
     ):
         self.sim_map = sim_map
@@ -67,9 +68,10 @@ class SimulationEngine:
             raise ValueError("map_decay_patrol must be finite and between 0 and 1")
         self.camera_size = camera_size
         self.map_decay_patrol = map_decay_patrol
-        self.drones = self.initialize_drones(num_drones)
+        self.drone_grid_size = drone_grid_size
+        self.drones = self.initialize_drones(num_drones, drone_grid_size)
 
-    def initialize_drones(self, num_drones=5):
+    def initialize_drones(self, num_drones=5, drone_grid_size=(200, 200)):
         """Create drones at random positions with random unit heading vectors."""
         try:
             num_drones = operator.index(num_drones)
@@ -103,6 +105,7 @@ class SimulationEngine:
                     camera_std_noise=self.std_camera_noise,
                     camera_n=(self.camera_size - 1) // 2,
                     rng=self.rng,
+                    grid_size=self.drone_grid_size,
                 )
             )
             drones[-1].map_decay_patrol = self.map_decay_patrol
@@ -493,3 +496,27 @@ class SimulationEngine:
         x_center = x_min + (i + 0.5) * sim_map.dx
         y_center = y_min + (j + 0.5) * sim_map.dy
         return float(x_center), float(y_center)
+
+    @property
+    def drone_grid_size(self):
+        """Return the size of the drone grid as a (Nx, Ny) tuple."""
+        return self._drone_grid_size
+
+    @drone_grid_size.setter
+    def drone_grid_size(self, size):
+        if np.isscalar(size):
+            size = (int(size), int(size))
+        else:
+            try:
+                dimensions = tuple(int(dim) for dim in size)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("drone_grid_size must be an integer or an (Nx, Ny) pair") from exc
+            if len(dimensions) == 1:
+                size = (dimensions[0], dimensions[0])
+            elif len(dimensions) == 2:
+                size = dimensions
+            else:
+                raise ValueError("drone_grid_size must contain one or two dimensions")
+        if any(dim < 2 for dim in size):
+            raise ValueError("each drone grid dimension must be at least 2")
+        self._drone_grid_size = size
