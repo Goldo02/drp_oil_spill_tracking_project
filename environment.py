@@ -178,6 +178,8 @@ class CircleOilSpill(OilSpill):
         sigma=0.5,
         drift_velocity=(0.0, 0.0),
         expansion_speed=0.0,
+        X=None,
+        Y=None,
     ):
         self.x0 = float(x0)
         self.y0 = float(y0)
@@ -187,7 +189,7 @@ class CircleOilSpill(OilSpill):
         self.expansion_speed = float(expansion_speed)
 
         if self.drift_velocity.shape != (2,):
-            raise ValueError("drift_velocity must have shape (2,)")
+            raise ValueError("drift_velocity must have shape (2,)" )
 
         if self.radius <= 0:
             raise ValueError("radius must be positive")
@@ -198,7 +200,14 @@ class CircleOilSpill(OilSpill):
         if self.expansion_speed < 0.0:
             raise ValueError("expansion_speed must be non-negative")
 
-        self._field = None
+        self.X = None if X is None else np.asarray(X, dtype=float)
+        self.Y = None if Y is None else np.asarray(Y, dtype=float)
+        if self.X is not None and self.Y is not None:
+            if self.X.shape != self.Y.shape:
+                raise ValueError("X and Y must have the same shape")
+            self._field = self.field(self.X, self.Y)
+        else:
+            self._field = None
 
     def field(self, X, Y):
         X = np.asarray(X, dtype=float)
@@ -233,7 +242,10 @@ class CircleOilSpill(OilSpill):
         if expanded:
             self.radius += float(radius_delta)
 
-        self._field = None
+        if self.X is not None and self.Y is not None:
+            self._field = self.field(self.X, self.Y)
+        else:
+            self._field = None
 
 
 class SmoothedPolygonOilSpill(OilSpill):
@@ -495,6 +507,8 @@ def _plot_only_oil_map(args):
             y0=args.center_y,
             radius=args.radius,
             sigma=args.sigma,
+            X=sim_map.X,
+            Y=sim_map.Y,
         )
     else:
         spill = SmoothedPolygonOilSpill(

@@ -43,6 +43,8 @@ def build_simulation(args):
             sigma=args.sigma,
             drift_velocity=drift_velocity,
             expansion_speed=args.dynamic_expand or 0.0,
+            X=sim_map.X,
+            Y=sim_map.Y,
         )
     else:
         spill = SmoothedPolygonOilSpill(

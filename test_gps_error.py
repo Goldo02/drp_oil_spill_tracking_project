@@ -1,4 +1,5 @@
 import argparse
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -16,7 +17,7 @@ def build_parser():
     parser.add_argument("--gps-noise", "--std-gps-noise", type=float, default=0.15)
     parser.add_argument("--delay", type=float, default=0.08)
     parser.add_argument("--dynamic-expand", type=float, default=0.008)
-    parser.add_argument("--save", default=None, help="Opzionale: salva in un GIF, es. test_gps.gif")
+    parser.add_argument("--save", default="tmp_output/test_gps_error.gif", help="Save the GIF to this path (default: tmp_output/test_gps_error.gif)")
     return parser
 
 
@@ -41,6 +42,8 @@ def main():
         sigma=0.5,
         drift_velocity=(0.0, 0.0),
         expansion_speed=args.dynamic_expand,
+        X=sim_map.X,
+        Y=sim_map.Y,
     )
 
     engine = SimulationEngine(
@@ -125,8 +128,12 @@ def main():
     )
 
     if args.save:
-        animation.save(args.save, fps=max(1, int(1.0 / args.delay)), dpi=100)
-        print(f"Simulazione salvata in {args.save}")
+        save_path = Path(args.save)
+        if not save_path.suffix:
+            save_path = save_path.with_suffix(".gif")
+        save_path.parent.mkdir(parents=True, exist_ok=True)
+        animation.save(str(save_path), fps=max(1, int(1.0 / args.delay)), dpi=100)
+        print(f"Simulazione salvata in {save_path}")
     else:
         plt.tight_layout()
         plt.show()

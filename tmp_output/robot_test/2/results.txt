@@ -1,0 +1,20 @@
+Phase frames:
+Mapping: 0
+Coverage: not reached
+Patrol: not reached
+
+Final metrics:
+Symmetric Mean Contour Distance: nan
+Intersection over Union: 0
+Consensus Disagreement: 0
+Coverage Equidistance Std: 0
+Patrol Gap Equidistance Error: 0
+Patrol Gap Equidistance Error Mean During Patrol: nan
+
+Time histories:
+frame=0 chamfer=nan iou=0 disagreement=0 coverage_equidistance=0 patrol_equidistance=0
+frame=1 chamfer=nan iou=0 disagreement=0 coverage_equidistance=0 patrol_equidistance=0
+frame=2 chamfer=nan iou=0 disagreement=0 coverage_equidistance=0 patrol_equidistance=0
+frame=3 chamfer=nan iou=0 disagreement=0 coverage_equidistance=0 patrol_equidistance=0
+frame=4 chamfer=nan iou=0 disagreement=0 coverage_equidistance=0 patrol_equidistance=0
+frame=5 chamfer=nan iou=0 disagreement=0 coverage_equidistance=0 patrol_equidistance=0
